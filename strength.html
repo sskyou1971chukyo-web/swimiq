@@ -2860,6 +2860,8 @@ joinPing();
 
 /* 更新のお知らせ：新しい版になったら最初の画面に説明を出す。更新のたびに APP_NEWS の先頭へ1件足す */
 const APP_NEWS = [
+   { v:'20261129ac', date:'11月29日', items:[     '種目にイラストを登録できるようになりました（コーチだけ）。種目の画面で「イラストを登録する」から画像を選ぶと、一覧の絵が差し替わります',     '登録はその端末の中だけです'   ] },
+
    { v:'20261129ab', date:'11月29日', items:[     '選手の「マイページ」ができました。「今日」の画面の上のボタンから開けます',     '体重・スキンフォールド・種目ごとの1RM・BIG3トータルの進み具合が、グラフで見られます'   ] },
 
    { v:'20261129aa', date:'11月29日', items:[     'メニュー作りの上のボタンを短くしました。「メニュー」と「提案」です'   ] },
@@ -3846,6 +3848,23 @@ VIEWS.mypage = () => { const me = db.me || ''; const td = today();
       const b = $('#mpTest'); if(b) b.addEventListener('click', () => { db.resSec = 'test'; save(); go('result'); }); } }; };
 /* 今日の画面の上にマイページへのボタンを置く */
 const _todayMp = VIEWS.today; VIEWS.today = (p) => { const v = _todayMp(p); try{ if(!isCoach()){ const btn = '<button type="button" class="cta" data-go="mypage" style="margin:10px 0 2px">マイページ（自分の記録とグラフ）</button>'; const i = v.html.indexOf('</div>', v.html.indexOf('pagehead')); if(i >= 0) v.html = v.html.slice(0, i + 6) + btn + v.html.slice(i + 6); else v.html = btn + v.html; } }catch(e){} return v; };
+/* ============ 種目へのイラスト登録（2026-11-29） ============
+   コーチが種目ごとに画像（写真・イラスト）を登録すると、一覧のサムネイルと種目画面の絵が差し替わる。
+   登録は db.exImgs（端末内のみ、YouTube登録と同じ扱い）。画像は最大512pxに縮小して保存する。 */
+function exImgRegHTML(e){ if(!e) return ''; db.exImgs = db.exImgs || {}; const cur = db.exImgs[e.id] || '';
+  let h = '';
+  if(cur) h += '<div style="margin:10px 0"><img src="' + cur + '" alt="" style="width:100%;border-radius:12px;display:block"></div>';
+  if(isCoach()){ h += '<details class="more"><summary>イラストを登録する</summary><div class="inner">'
+    + (cur ? '<p class="sub" style="margin-top:0">登録したイラストが、一覧の絵と上の絵に出ています。別の画像を選ぶと差し替わります。</p>' : '<p class="sub" style="margin-top:0">画像を選ぶと、この種目の一覧の絵が差し替わります。登録はこの端末の中だけです。</p>')
+    + '<div class="vidfld"><span>画像（写真・イラスト）</span><input type="file" accept="image/*" data-eximg-file="' + esc(e.id) + '"></div>'
+    + (cur ? '<button type="button" class="ghost sm" data-eximg-del="' + esc(e.id) + '">登録を消す</button>' : '')
+    + '</div></details>'; }
+  return h; }
+const _kcYtBtnImg = kcYtBtn; kcYtBtn = function(name, id){ let h = _kcYtBtnImg(name, id); const e = ytExByName(name); if(e) h += exImgRegHTML(e); return h; };
+const _exThumbBase = exThumb; exThumb = function(e){ if(e && db.exImgs && db.exImgs[e.id]) return '<span class="thb" aria-hidden="true"><img src="' + db.exImgs[e.id] + '" alt="" loading="lazy" decoding="async"></span>'; return _exThumbBase(e); };
+document.addEventListener('change', ev => { const inp = ev.target && ev.target.closest ? ev.target.closest('[data-eximg-file]') : null; if(!inp) return; const exId = inp.dataset.eximgFile; const f = inp.files && inp.files[0]; if(!f || !exId) return;
+  const rd = new FileReader(); rd.onload = () => { const img = new Image(); img.onload = () => { try{ const max = 512; const w = img.naturalWidth || img.width, hg = img.naturalHeight || img.height; const sc = Math.min(1, max / Math.max(w, hg)); const cv = document.createElement('canvas'); cv.width = Math.max(1, Math.round(w * sc)); cv.height = Math.max(1, Math.round(hg * sc)); const cx = cv.getContext('2d'); cx.fillStyle = '#ffffff'; cx.fillRect(0, 0, cv.width, cv.height); cx.drawImage(img, 0, 0, cv.width, cv.height); const url = cv.toDataURL(f.type === 'image/png' ? 'image/png' : 'image/jpeg', 0.82); db.exImgs = db.exImgs || {}; db.exImgs[exId] = url; save(); say('イラストを登録しました'); render(false); }catch(err){ say('登録できませんでした'); } }; img.onerror = () => say('画像を読めませんでした'); img.src = rd.result; }; rd.readAsDataURL(f); });
+document.addEventListener('click', ev => { const b = ev.target && ev.target.closest ? ev.target.closest('[data-eximg-del]') : null; if(!b) return; if(db.exImgs) delete db.exImgs[b.dataset.eximgDel]; save(); say('イラストの登録を消しました'); render(false); });
 </script>
 <script>
 /* ネット版／ファイル版の目印（GitHub Pagesで開いたら「ネット版」） */

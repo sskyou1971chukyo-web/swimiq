@@ -781,7 +781,7 @@ VIEWS.result = ()=>{ const td = today(); const w0 = weekStart(td); const weeks =
   return {title:'結果', html:
     '<h2>今週の動かした重さ</h2><p class="big">'+kg(weekVol(w0))+'<small>kg</small></p><p class="sub">先週は '+kg(weekVol(addDays(w0,-7)))+' kg</p>'+barsSVG(weeks,' kg')+
     '<h2>種目ごとの推定1RM</h2>'+(ids.length ? '<label class="f">種目<select class="txt" id="resEx">'+ids.map(id=>'<option value="'+id+'"'+(id===sel?' selected':'')+'>'+esc(shortName(EXMAP[id]))+'</option>').join('')+'</select></label>'+
-      (e1.length ? '<p>最新 '+kg(e1[e1.length-1].v)+' kg　自己ベスト '+kg(Math.max(...e1.map(x=>x.v)))+' kg　<span class="tag '+tr.cls+'">'+esc(tr.t)+'</span></p>'+lineSVG(e1.map(x=>[new Date(x.k+'T12:00:00').getTime(), x.v]),'#B58900',' kg') : '<p class="sub">この種目は、重さと回数（10回以内）の記録があると推定1RMが出ます。</p>')+
+      (e1.length ? '<p>最新 '+kg(e1[e1.length-1].v)+' kg　自己ベスト '+kg(Math.max(...e1.map(x=>x.v)))+' kg　<span class="tag '+tr.cls+'">'+esc(tr.t)+'</span></p>'+lineSVG(e1.map(x=>[new Date(x.k+'T12:00:00').getTime(), x.v]),'#C8102E',' kg') : '<p class="sub">この種目は、重さと回数（10回以内）の記録があると推定1RMが出ます。</p>')+
       '<details class="more"><summary>この判定の決まり</summary><div class="inner"><p>推定1RMはEpleyの式（重さ×（1＋回数÷30））で、10回を超える記録は使いません。「伸びている、横ばい、下がっている」は、直近14日の自己ベストと、その前の28日の自己ベストを比べて、2.5パーセント以上の差で分けています。この2.5パーセントと日数は、このアプリの仮の設定で、根拠の資料はまだありません。睡眠、疲れ、心拍などと合わせた判断は、資料を確かめてから足します。</p></div></details>' : '<p class="sub">練習を終えると、ここに出ます。</p>')+
     '<h2>体重</h2>'+(bwp.length ? '<p>最新 '+bwp[bwp.length-1][1]+' kg</p>'+lineSVG(bwp,'#10151B',' kg') : '<p class="sub">練習前に体重を入れると、推移が出ます。</p>')+
     '<h2>睡眠と疲れ（直近14日）</h2>'+(pre.length ? '<div class="scroll"><table><thead><tr><th scope="col">日</th><th scope="col">睡眠</th><th scope="col">疲れ</th><th scope="col">動かした重さ</th></tr></thead><tbody>'+pre.map(k=>{ const p = db.days[k].pre; const v = db.days[k].finished ? r1(db.days[k].rows.filter(r=>r.status==='done').reduce((t,r)=>t+rowVol(r,k),0)) : null; return '<tr><td>'+md(k)+'</td><td>'+(num(p.sleep)!=null?p.sleep+'h':'')+'</td><td>'+(num(p.fat)!=null?FAT_WORDS[p.fat-1]:'')+'</td><td>'+(v!=null?kg(v)+' kg':'')+'</td></tr>'; }).join('')+'</tbody></table></div>' : '<p class="sub">練習前の記録を入れると、ここに並びます。</p>')+
@@ -954,7 +954,7 @@ VIEWS.team = ()=>{ const by = teamByName(); const names = Object.keys(by).sort((
 VIEWS.athlete = cur=>{ const n = cur.id; const rows = srcRows(n); const days = {}; rows.forEach(x=>{ const k = rowDate(x); (days[k] = days[k]||[]).push(x); }); const ks = Object.keys(days).sort().reverse().slice(0,30);
   const ex = {}; rows.forEach(x=>{ if(String(x['種類'])==='記録' && Number(x['推定1RM'])>0){ const k = String(x['種目']); (ex[k] = ex[k]||[]).push([rowDate(x), Number(x['推定1RM'])]); } });
   return {title:n, html:
-    '<h2>種目ごとの推定1RM</h2>'+(Object.keys(ex).length ? Object.keys(ex).map(k=>{ const L = ex[k].sort((a,b)=>a[0]<b[0]?-1:1); return '<h3>'+esc(shortName({name:k}))+'　最新 '+kg(L[L.length-1][1])+' kg　最高 '+kg(Math.max(...L.map(x=>x[1])))+' kg</h3>'+(L.length>1?lineSVG(L.map(x=>[new Date(x[0]+'T12:00:00').getTime(), x[1]]),'#B58900',' kg'):''); }).join('') : '<p class="sub">10回以内の重さの記録があると出ます。</p>')+
+    '<h2>種目ごとの推定1RM</h2>'+(Object.keys(ex).length ? Object.keys(ex).map(k=>{ const L = ex[k].sort((a,b)=>a[0]<b[0]?-1:1); return '<h3>'+esc(shortName({name:k}))+'　最新 '+kg(L[L.length-1][1])+' kg　最高 '+kg(Math.max(...L.map(x=>x[1])))+' kg</h3>'+(L.length>1?lineSVG(L.map(x=>[new Date(x[0]+'T12:00:00').getTime(), x[1]]),'#C8102E',' kg'):''); }).join('') : '<p class="sub">10回以内の重さの記録があると出ます。</p>')+
     '<h2>日ごとの記録</h2>'+(ks.length ? ks.map(k=>{ const L = days[k]; const s = L.find(x=>String(x['種類'])==='練習'); const c = L.find(x=>String(x['種類'])==='調子'); const rec = L.filter(x=>['記録','未実施'].includes(String(x['種類'])));
       return '<section class="page"><h2>'+jdate(k)+(s?'　'+kg(s['動かした重さkg']||0)+' kg':'')+'</h2>'+(c?'<p class="sub">睡眠 '+(c['睡眠h']!==''?c['睡眠h']+'h':'未')+'、疲れ '+(c['疲れ']!==''?FAT_WORDS[Number(c['疲れ'])-1]||c['疲れ']:'未')+(c['メモ']?'、'+esc(c['メモ']):'')+'</p>':'')+(rec.length?'<ul class="rows">'+rec.map(x=>'<li class="row" style="grid-template-columns:1fr"><span class="rmain"><strong>'+(String(x['種類'])==='未実施'?'✕ ':'✓ ')+esc(x['種目'])+'</strong><span class="d">'+esc(x['セットの内容']||'')+(Number(x['推定1RM'])>0?'　推定1RM '+kg(x['推定1RM'])+' kg':'')+(x['メモ']?'　'+esc(x['メモ']):'')+'</span></span></li>').join('')+'</ul>':'')+'</section>'; }).join('') : '<p class="sub">記録がありません。</p>') }; };
 
@@ -1340,7 +1340,7 @@ function rmHTML(n){ const S = rmSeries(n); const names = Object.keys(S).sort((a,
   const diff = r1(last.v-first.v), pct = first.v ? r1((last.v/first.v-1)*100) : 0;
   return '<h2 id="rmH" tabindex="-1">推定1RM</h2><label class="f" for="rmSel">種目を選ぶ（'+names.length+'種目、最近やった順）</label><select class="txt" id="rmSel">'+names.map(x=>{ const z = S[x][S[x].length-1]; return '<option value="'+esc(x)+'"'+(x===sel?' selected':'')+'>'+esc(x)+'　最新 '+kg(z.v)+' kg</option>'; }).join('')+'</select>'+
     '<ul class="tiles"><li><span class="big">'+kg(last.v)+'<small>kg</small></span><span class="sub">最新（'+md(last.k)+'）</span></li><li><span class="big">'+kg(best.v)+'<small>kg</small></span><span class="sub">最高（'+md(best.k)+'）</span></li></ul>'+
-    (L.length>1 ? '<p>初回（'+md(first.k)+'）の '+kg(first.v)+' kg から '+(diff>0?'<strong style="color:var(--green)">プラス '+kg(diff)+' kg（'+pct+'パーセント）</strong>':diff<0?'<strong style="color:var(--red)">マイナス '+kg(-diff)+' kg（'+(-pct)+'パーセント）</strong>':'変わっていません')+'　記録 '+L.length+'日</p>'+lineSVG(L.map(x=>[new Date(x.k+'T12:00:00').getTime(), x.v]),'#B58900',' kg') : '<p class="sub">記録は1日だけです。2日以上になるとグラフが出ます。</p>')+
+    (L.length>1 ? '<p>初回（'+md(first.k)+'）の '+kg(first.v)+' kg から '+(diff>0?'<strong style="color:var(--green)">プラス '+kg(diff)+' kg（'+pct+'パーセント）</strong>':diff<0?'<strong style="color:var(--red)">マイナス '+kg(-diff)+' kg（'+(-pct)+'パーセント）</strong>':'変わっていません')+'　記録 '+L.length+'日</p>'+lineSVG(L.map(x=>[new Date(x.k+'T12:00:00').getTime(), x.v]),'#C8102E',' kg') : '<p class="sub">記録は1日だけです。2日以上になるとグラフが出ます。</p>')+
     '<details class="more"><summary>この種目の記録（'+L.length+'日）</summary><div class="inner"><ul class="rows">'+L.slice().reverse().map(x=>'<li class="row" style="grid-template-columns:1fr"><span class="rmain"><strong>'+md(x.k)+'　'+kg(x.v)+' kg</strong><span class="d">'+esc(x.sets)+'</span></span></li>').join('')+'</ul></div></details>'+
     '<p class="sub">推定1RMは、重さと回数（10回以内）から Epley の式で出した目安です。同じ日に何度か記録したときは、いちばん高い値を使っています。</p>'; }
 const _athleteRM = VIEWS.athlete; VIEWS.athlete = cur=>{ const v = _athleteRM(cur); const n = cur.id;
@@ -1666,7 +1666,7 @@ function pzPlateau(data){ const c = pzAgo(7*PZ_PLATEAU_WEEKS);
 function pzSVG(data){ const W = 340, H = 140; const ys = data.map(x=>x[1]); const y0 = Math.min(...ys)-1, y1 = Math.max(...ys)+1; const px = i=>data.length<2 ? W/2 : 10+i*(W-20)/(data.length-1), py = v=>H-14-(v-y0)/(y1-y0)*(H-28);
   const c = pzAgo(7*PZ_PLATEAU_WEEKS); const cutI = data.findIndex(x=>x[0]>=c);
   return '<svg viewBox="0 0 '+W+' '+H+'" width="100%" height="'+H+'" role="img" aria-label="週ごとの推定1RMの最高　'+data.map(x=>x[1]).join('、')+' キロ">'+(cutI>0?'<rect x="'+(px(cutI)-6)+'" y="0" width="'+(W-px(cutI)+6)+'" height="'+H+'" fill="#26282c"/><text x="'+(px(cutI))+'" y="12" fill="#c4c7cc" font-size="11">直近4週</text>':'')+
-    '<polyline fill="none" stroke="#ffc400" stroke-width="3" points="'+data.map((x,i)=>px(i)+','+py(x[1])).join(' ')+'"/>'+data.map((x,i)=>'<circle cx="'+px(i)+'" cy="'+py(x[1])+'" r="3.5" fill="#ffc400"/>').join('')+
+    '<polyline fill="none" stroke="#C8102E" stroke-width="3" points="'+data.map((x,i)=>px(i)+','+py(x[1])).join(' ')+'"/>'+data.map((x,i)=>'<circle cx="'+px(i)+'" cy="'+py(x[1])+'" r="3.5" fill="#C8102E"/>').join('')+
     '<text x="4" y="'+(H-2)+'" fill="#c4c7cc" font-size="11">'+data[0][0].slice(5).replace('-','/')+'</text><text x="'+(W-40)+'" y="'+(H-2)+'" fill="#c4c7cc" font-size="11">'+data[data.length-1][0].slice(5).replace('-','/')+'</text></svg>'; }
 function pzPlanDays(p){ const out = []; const d = pzMonday(p.start); const end = new Date(p.end+'T12:00:00'); let mi = 0, wk = 0;
   while(d<=end){ const week = []; for(let j=0;j<7;j++){ const k = pzIso(d); const m = p.mesos[mi]; let v = m ? m.days[j] : ''; if(k<p.start) v = 'before'; if(k===p.end) v = 'race'; else if(d>end) v = 'after'; week.push([k, v, mi]); d.setDate(d.getDate()+1); }
@@ -2858,6 +2858,8 @@ joinPing();
 
 /* 更新のお知らせ：新しい版になったら最初の画面に説明を出す。更新のたびに APP_NEWS の先頭へ1件足す */
 const APP_NEWS = [
+   { v:'20261129c', date:'11月29日', items:[     '黄色を赤に統一しました。選んでいる印やグラフの線など、黄色だったところはすべて中京レッドになりました'   ] },
+
    { v:'20261129b', date:'11月29日', items:[     'リニューアル第2段です。選手のホームに「連続で続いている週」「今週の記録」「あと少しで自己ベスト」「チーム順位」が出るようになりました。自己ベストを更新すると入力画面で大きくお知らせします。コーチ画面では、対応が必要な件が一番上に出ます'   ] },
 
    { v:'20261129a', date:'11月29日', items:[     '見た目を大きく変えました（リニューアル第1段）。全体が明るい色になり、いちばん押すボタンは中京レッドに、数字は大きく、BIG3トータルは赤いカードで大きく出ます'   ] },
@@ -3014,7 +3016,7 @@ function rmHist(name, exName){ return ((teamByName()[name]) || []).filter(x=>Str
 function bestToDate(pts, dates){ let cur = null; const out = []; dates.forEach(d=>{ pts.forEach(p=>{ if(p.k === d && (cur == null || p.v > cur)) cur = p.v; }); if(cur != null) out.push({ k:d, v:cur }); }); return out; }
 function lineSVG2(d1, d2, n1, n2){ const dates = [...new Set([...d1, ...d2].map(p=>p.k))].sort(); const s1 = bestToDate(d1, dates), s2 = bestToDate(d2, dates); const all = [...s1, ...s2]; if(all.length < 2 || !s1.length || !s2.length) return ''; const W = 340, H = 150; const ys = all.map(p=>p.v); const y0 = Math.min(...ys), y1 = Math.max(...ys); const pad = Math.max(2, (y1-y0)*0.2); const lo = y0-pad, hi = y1+pad; const px = k=>14 + dates.indexOf(k)*(W-28)/Math.max(1, dates.length-1); const py = v=>12 + (hi-v)/(hi-lo)*(H-48);
   const line = (s, c)=>'<polyline fill="none" stroke="'+c+'" stroke-width="3" points="'+s.map(p=>px(p.k).toFixed(1)+','+py(p.v).toFixed(1)).join(' ')+'"/>'+s.map(p=>'<circle cx="'+px(p.k).toFixed(1)+'" cy="'+py(p.v).toFixed(1)+'" r="3.5" fill="'+c+'"/>').join('');
-  return '<div class="svgbox"><svg viewBox="0 0 '+W+' '+H+'" width="100%" role="img" aria-label="1RMの比較グラフ"><text x="4" y="14" fill="#B58900" font-size="12" font-weight="700">― '+esc(n1)+'（ベスト '+kg(Math.max(...s1.map(p=>p.v)))+' kg）</text><text x="4" y="30" fill="#2F6FB8" font-size="12" font-weight="700">― '+esc(n2)+'（ベスト '+kg(Math.max(...s2.map(p=>p.v)))+' kg）</text>'+line(s1, '#B58900')+line(s2, '#2F6FB8')+'<text x="4" y="'+(H-4)+'" fill="#7A8494" font-size="11">'+dates[0].slice(5).replace('-', '/')+'</text><text x="'+(W-46)+'" y="'+(H-4)+'" fill="#7A8494" font-size="11">'+dates[dates.length-1].slice(5).replace('-', '/')+'</text></svg></div>'; }
+  return '<div class="svgbox"><svg viewBox="0 0 '+W+' '+H+'" width="100%" role="img" aria-label="1RMの比較グラフ"><text x="4" y="14" fill="#C8102E" font-size="12" font-weight="700">― '+esc(n1)+'（ベスト '+kg(Math.max(...s1.map(p=>p.v)))+' kg）</text><text x="4" y="30" fill="#2F6FB8" font-size="12" font-weight="700">― '+esc(n2)+'（ベスト '+kg(Math.max(...s2.map(p=>p.v)))+' kg）</text>'+line(s1, '#C8102E')+line(s2, '#2F6FB8')+'<text x="4" y="'+(H-4)+'" fill="#7A8494" font-size="11">'+dates[0].slice(5).replace('-', '/')+'</text><text x="'+(W-46)+'" y="'+(H-4)+'" fill="#7A8494" font-size="11">'+dates[dates.length-1].slice(5).replace('-', '/')+'</text></svg></div>'; }
 
 VIEWS.sent = ()=>{ const list = (db.sentMenus || []).filter(m => !m.cancel).slice().reverse(); return { title:'送ったメニュー一覧', html:
   (list.length ? '<ul class="rows">'+list.map(m=>'<li class="row"><span class="rmain"><strong>'+wdTxt(m.date)+'</strong>'+(m.date>today()?'<span class="tag warn">予約</span>':'<span class="tag">送信済み</span>')+'<span class="d">'+esc((m.to || []).join('、'))+'<br>'+(m.rows || []).map(r=>esc(r.name || shortName(EXMAP[r.exId] || { name:'' }))).join('、')+(m.note ? '<br>メモ：'+esc(m.note) : '')+'</span></span><span style="display:flex;flex-direction:column;gap:6px"><button type="button" class="ghost sm" data-sreuse="'+esc(m.mid)+'">もう一度使う</button><button type="button" class="ghost sm" data-sedit="'+esc(m.mid)+'">直す</button><button type="button" class="ghost sm" data-sdel="'+esc(m.mid)+'">取り消す</button></span></li>').join('')+'</ul>'
@@ -3042,7 +3044,7 @@ VIEWS.acal = ()=>{ const names = teamNames(); const a = db.acal = db.acal || { n
   const rows = (teamByName()[a.name]) || []; const byDay = {}; rows.forEach(x=>{ const d = rowDate(x); (byDay[d] = byDay[d] || []).push(x); });
   const [yy, mm] = a.ym.split('-').map(Number); const nd = new Date(yy, mm, 0).getDate(); const first = new Date(yy, mm-1, 1).getDay();
   let cells = ''; for(let i = 0; i < first; i++) cells += '<span></span>';
-  for(let d = 1; d <= nd; d++){ const key = a.ym+'-'+String(d).padStart(2, '0'); const dr = byDay[key] || []; const n = dr.filter(x=>String(x['種類']) === '記録').length; const has = dr.length > 0; const pr2 = dr.find(x=>String(x['種類']) === '練習'); const pkk = pr2 ? (Number(pr2['動かした重さkg']) || 0) : 0; const cd2 = dr.find(x=>String(x['種類']) === '調子'); const fatN = cd2 ? Number(cd2['疲れ']) : 0; const dot = cd2 ? '<span style="color:'+(fatN>=4 ? '#ff9a9a' : fatN===3 ? '#ffd24d' : '#7ad67a')+'">●</span>' : ''; cells += '<button type="button" data-acday="'+key+'" aria-pressed="'+(a.day === key)+'" style="min-height:44px;border-radius:8px;border:1px solid '+(a.day === key ? '#ffc400' : '#3a3b3d')+';background:'+(has ? '#26314d' : 'transparent')+';color:#fff">'+d+(n ? '<br><small>'+n+'種目</small>' : '')+(pkk ? '<br><small>'+kg(pkk)+' kg</small>' : '')+(dot ? '<br>'+dot : '')+'</button>'; }
+  for(let d = 1; d <= nd; d++){ const key = a.ym+'-'+String(d).padStart(2, '0'); const dr = byDay[key] || []; const n = dr.filter(x=>String(x['種類']) === '記録').length; const has = dr.length > 0; const pr2 = dr.find(x=>String(x['種類']) === '練習'); const pkk = pr2 ? (Number(pr2['動かした重さkg']) || 0) : 0; const cd2 = dr.find(x=>String(x['種類']) === '調子'); const fatN = cd2 ? Number(cd2['疲れ']) : 0; const dot = cd2 ? '<span style="color:'+(fatN>=4 ? '#ff9a9a' : fatN===3 ? '#ffd24d' : '#7ad67a')+'">●</span>' : ''; cells += '<button type="button" data-acday="'+key+'" aria-pressed="'+(a.day === key)+'" style="min-height:44px;border-radius:8px;border:1px solid '+(a.day === key ? '#C8102E' : '#3a3b3d')+';background:'+(has ? '#26314d' : 'transparent')+';color:#fff">'+d+(n ? '<br><small>'+n+'種目</small>' : '')+(pkk ? '<br><small>'+kg(pkk)+' kg</small>' : '')+(dot ? '<br>'+dot : '')+'</button>'; }
   const dayRows = a.day ? (byDay[a.day] || []) : [];
   const recs = dayRows.filter(x=>String(x['種類']) === '記録'); const cond = dayRows.find(x=>String(x['種類']) === '調子'); const prac = dayRows.find(x=>String(x['種類']) === '練習');
   return { title:'選手カレンダー', html:
@@ -3301,7 +3303,7 @@ VIEWS.calplan = () => {
     (calState.mode === 'range' ? '<p class="sub" style="margin-top:0">' + (rg ? jdate(rg[0]) + ' から ' + jdate(rg[1]) + ' まで。カテゴリーを選ぶと、この期間にまとめて登録します。' : '始める日を押してください。') + '</p>' : '') +
     '<label class="f">カテゴリー<select id="calCatSel" class="txt"><option value="__none" selected>選んでください</option>' + CAL_CATS.map(c => '<option value="' + c.k + '">' + c.n + '</option>').join('') + '<option value="__del">消す</option></select></label>';
   return { title:'カレンダー', html:
-    '<style>.calgrid{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}.calwk{text-align:center;font-size:11px;color:#9a9aa0}.calday{min-height:54px;border:1px solid #B9C7D6;border-radius:9px;background:#EDF1F5;color:#10151B;padding:4px 3px;text-align:left;cursor:pointer;font:inherit}.calday.sel{border-color:#ffc400;border-width:2px}.calday.rng{background:#DCE4EC}.cdn{font-weight:700;font-size:12px}.cdn.tdy{color:#B58900}.cdc{display:block;font-size:9px;font-weight:700;margin-top:2px;line-height:1.3}.cdt{display:block;font-size:9px;color:#5D6874;margin-top:1px}</style>' +
+    '<style>.calgrid{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}.calwk{text-align:center;font-size:11px;color:#9a9aa0}.calday{min-height:54px;border:1px solid #B9C7D6;border-radius:9px;background:#EDF1F5;color:#10151B;padding:4px 3px;text-align:left;cursor:pointer;font:inherit}.calday.sel{border-color:#C8102E;border-width:2px}.calday.rng{background:#DCE4EC}.cdn{font-weight:700;font-size:12px}.cdn.tdy{color:#C8102E}.cdc{display:block;font-size:9px;font-weight:700;margin-top:2px;line-height:1.3}.cdt{display:block;font-size:9px;color:#5D6874;margin-top:1px}</style>' +
     '<div style="display:flex;align-items:center;justify-content:space-between;margin:6px 0 10px"><button type="button" class="ghost sm" data-calnav="-1">‹ 前の月</button><strong>' + yy + '年' + mm + '月</strong><span><button type="button" class="ghost sm" data-calnav="0">今月</button> <button type="button" class="ghost sm" data-calnav="1">次の月 ›</button></span></div>' +
     '<details class="more" id="calWhoDD"><summary>だれの予定：' + (!whos.length ? '全員（チーム共通）' : (whos.length === 1 ? esc(whos[0]) : esc(whos.slice(0, 2).join('・')) + (whos.length > 2 ? '・他' + (whos.length - 2) + '名' : ''))) + '</summary><div class="inner">' +
     '<label style="display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid #2c2c30"><input type="checkbox" data-calwho=""' + (!whos.length ? ' checked' : '') + '> 全員（チーム共通）</label>' +
@@ -3480,6 +3482,24 @@ function coachAlertHTML(){
 }
 const _teamB = VIEWS.team; VIEWS.team = (p) => { const v = _teamB(p); try{ const card = coachAlertHTML(); if(card){ v.html = v.html.replace(/<div class="note warn" style="margin-bottom:12px">コーチ許可の希望が[\s\S]*?設定で確認する<\/button><\/div>/, ''); v.html = card + v.html; } }catch(e){} return v; };
 
+
+/* 黄色を赤に統一（2026-11-29） */
+(function(){ try{ var st4 = document.createElement('style'); st4.textContent = [
+':root{--am:#C8102E}',
+'.card .chip[aria-pressed=true],.sheetin .chip[aria-pressed=true],.rows .chip[aria-pressed=true],.chip[aria-pressed=true]{color:#fff}',
+'.exchip[aria-pressed=true]{color:#fff}',
+'.page.now .step{color:#fff}',
+'#modeSw button.on{color:#fff}',
+'button[data-add][disabled],button[data-cadd][disabled]{color:#fff!important}',
+'.kc-lab.on{color:#fff}',
+'#pz .seg button[aria-pressed="true"]{color:#fff}',
+'#pz .btn.cta{color:#fff}',
+'.calgrid .calday.sel{border-color:#C8102E}',
+'.pk input{accent-color:#C8102E}',
+'.pbban{background:#FDECEF;border-color:#C8102E}',
+'.pbban .t{color:#9E0C24}',
+'.pbban .s{color:#9E0C24}'
+].join('\n'); document.head.appendChild(st4); }catch(e){} })();
 </script>
 <script>
 /* ネット版／ファイル版の目印（GitHub Pagesで開いたら「ネット版」） */

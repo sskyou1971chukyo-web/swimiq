@@ -2860,6 +2860,8 @@ joinPing();
 
 /* 更新のお知らせ：新しい版になったら最初の画面に説明を出す。更新のたびに APP_NEWS の先頭へ1件足す */
 const APP_NEWS = [
+   { v:'20261129z', date:'11月29日', items:[     '選手の比較で、種目に「BIG3トータル」が入りました。選ぶと全員のトータル順位が出ます',     'まだ3種目そろっていない選手は、順位のところに「未測定」と出ます'   ] },
+
    { v:'20261129y', date:'11月29日', items:[     '画面をコンパクトにしました。上のロゴ帯を細くして、すぐ中身が見えるようになりました',     '種目の一覧は、カードを薄くして1画面にたくさん見えるようにしました。部位と道具の絞り込みは、それぞれ1行ずつです'   ] },
 
    { v:'20261129x', date:'11月29日', items:[     'アプリを開いた瞬間に、前の画面や黒い画面が出ないようにしました'   ] },
@@ -3290,6 +3292,28 @@ const _sentUX = VIEWS.sent; VIEWS.sent = ()=>{ const v = _sentUX(); const q = (d
 const _cmpUX = VIEWS.cmp; VIEWS.cmp = ()=>{ const v = _cmpUX(); const names = teamNames();
   if(names.length){ const rk = names.map(n => ({ n:n, t:teamBig3(n).total })).filter(x => x.t != null).sort((a,b) => b.t - a.t);
     if(rk.length >= 2) v.html += '<h2>BIG3トータルの順位</h2><ul class="rows">' + rk.map((x,i) => '<li class="row"><span class="rmain"><strong>'+(i + 1)+'位　'+esc(x.n)+'</strong></span><b>'+kg(x.t)+' kg</b></li>').join('') + '</ul>'; }
+  return v; };
+/* 選手の比較：種目に「BIG3トータル」を入れ、選ぶと全員のトータル順位（未測定含む）を出す（2026-11-29） */
+const _cmpB3 = VIEWS.cmp; VIEWS.cmp = ()=>{ const v = _cmpB3(); const names = teamNames(); if(!names.length) return v;
+  const big3 = !!db.cmpBig3;
+  const all = names.map(n => { const t = (teamBig3(n) || {}).total; return { n:n, t:(t == null ? null : t) }; });
+  const ranked = all.filter(x => x.t != null).sort((a, b) => b.t - a.t);
+  const unms = all.filter(x => x.t == null);
+  const rankHTML = '<ul class="rows">' +
+    ranked.map((x, i) => '<li class="row"><span class="rmain"><strong>' + (i + 1) + '位　' + esc(x.n) + '</strong></span><b>' + kg(x.t) + ' kg</b></li>').join('') +
+    unms.map(x => '<li class="row"><span class="rmain"><strong>' + esc(x.n) + '</strong></span><span class="sub">未測定</span></li>').join('') + '</ul>';
+  const H2 = '<h2>BIG3トータルの順位</h2>';
+  const hi = v.html.indexOf(H2);
+  if(hi >= 0) v.html = v.html.slice(0, hi) + H2 + rankHTML; else v.html += H2 + rankHTML;
+  const selOpen = '<select class="txt" id="cmpEx">';
+  const si = v.html.indexOf(selOpen);
+  if(si >= 0){ const head = v.html.slice(0, si + selOpen.length); let tail = v.html.slice(si + selOpen.length);
+    if(big3){ tail = tail.replace(' selected>', '>'); v.html = head + '<option value="BIG3トータル" selected>BIG3トータル</option>' + tail; }
+    else v.html = head + '<option value="BIG3トータル">BIG3トータル</option>' + tail; }
+  if(big3){ const labEnd = v.html.indexOf('</label>', v.html.indexOf('id="cmpEx"')); const li2 = v.html.lastIndexOf(H2);
+    if(labEnd >= 0 && li2 > labEnd) v.html = v.html.slice(0, labEnd + 8) + H2 + rankHTML + v.html.slice(li2 + (H2 + rankHTML).length); }
+  const a0 = v.after; v.after = ()=>{ if(a0) a0(); const s = document.querySelector('#cmpEx');
+    if(s) s.addEventListener('change', ()=>{ if(s.value === 'BIG3トータル'){ if(!db.cmpBig3){ db.cmpBig3 = true; save(); render(false); } } else if(db.cmpBig3){ db.cmpBig3 = false; save(); render(false); } }); };
   return v; };
 /* ============ カレンダー（2026-11-28） ============
    日を押してカテゴリーを登録する、チーム共通の計画カレンダー。期分け（選手ごと・フォーム登録）とは別の軽い計画用。

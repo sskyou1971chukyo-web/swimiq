@@ -2859,6 +2859,8 @@ joinPing();
 
 /* 更新のお知らせ：新しい版になったら最初の画面に説明を出す。更新のたびに APP_NEWS の先頭へ1件足す */
 const APP_NEWS = [
+   { v:'20261129o', date:'11月29日', items:[     '動画画面の表示の崩れを直しました'   ] },
+
    { v:'20261129n', date:'11月29日', items:[     '動画（YouTube）を登録して、アプリの中で見られるようにしました。「今日」と選手一覧の上のボタンから開けます'   ] },
 
    { v:'20261129m', date:'11月29日', items:[     '入力する欄の色を少し変えて、背景と見分けやすくしました（アプリ全体）'   ] },
@@ -3579,6 +3581,12 @@ const _teamB = VIEWS.team; VIEWS.team = (p) => { const v = _teamB(p); try{ const
 'input:not([type=checkbox]):not([type=radio]):not([type=range]),select,textarea,.sheetin input,.sheetin select,.sheetin textarea,.exclbox input,.exclbox select,#pz input,#pz select,.stepper input{background:#E2EDF9;border-color:#8FA6C0}',
 'input:focus,select:focus,textarea:focus{border-color:#C8102E;outline:none}'
 ].join('\n'); document.head.appendChild(st13); }catch(e){} })();
+/* 動画フォームの並び（2026-11-29） */
+(function(){ try{ var st14 = document.createElement('style'); st14.textContent = [
+'.vidfld{display:block;margin:0 0 10px}',
+'.vidfld span{display:block;font-weight:700;margin-bottom:4px}',
+'.vidfld input,.vidfld select{width:100%;box-sizing:border-box}'
+].join('\n'); document.head.appendChild(st14); }catch(e){} })();
 /* 動画（YouTube）の登録と再生（2026-11-29） */
 let vidPlay = null;
 function ytId(u){ if(!u) return ''; u = String(u).trim(); const m = u.match(/(?:youtube\.com\/(?:watch\?v=|shorts\/|live\/|embed\/)|youtu\.be\/)([A-Za-z0-9_-]{6,})/); if(m) return m[1]; if(/^[A-Za-z0-9_-]{11}$/.test(u)) return u; return ''; }
@@ -3593,14 +3601,14 @@ VIEWS.videos = function(){
   h += '<section class="card"><h2 style="margin-top:0">動画を登録する</h2>'
     + '<p class="sub" style="margin-top:0">YouTubeアプリで動画をアップロードして、そのリンクをここに貼ると、このアプリの中で見られます。</p>'
     + '<p><button type="button" class="ghost" onclick="window.open(\'https://www.youtube.com/upload\',\'_blank\')">YouTubeにアップロードする</button></p>'
-    + '<label class="fld"><span>YouTubeのリンク</span><input id="vidUrl" type="url" placeholder="https://youtu.be/…" autocomplete="off"></label>'
-    + '<label class="fld"><span>タイトル</span><input id="vidTitle" type="text" placeholder="例：ベンチプレス 100kg フォーム確認"></label>'
-    + '<label class="fld"><span>日付</span><input id="vidDate" type="date" value="' + today() + '"></label>'
-    + '<label class="fld"><span>種目（任意）</span><select id="vidEx"><option value="">指定なし</option>' + EX.map(e => '<option value="' + e.id + '">' + esc(e.name) + '</option>').join('') + '</select></label>'
+    + '<div class="vidfld"><span>YouTubeのリンク</span><input id="vidUrl" type="url" placeholder="https://youtu.be/…" autocomplete="off"></div>'
+    + '<div class="vidfld"><span>タイトル</span><input id="vidTitle" type="text" placeholder="例：ベンチプレス 100kg フォーム確認"></div>'
+    + '<div class="vidfld"><span>日付</span><input id="vidDate" type="date" value="' + today() + '"></div>'
+    + '<div class="vidfld"><span>種目（任意）</span><select id="vidEx"><option value="">指定なし</option>' + EX.map(e => '<option value="' + e.id + '">' + esc(e.name) + '</option>').join('') + '</select></div>'
     + '<button type="button" class="cta" onclick="vidAdd()">この動画を登録する</button></section>';
   h += '<section class="card"><h2 style="margin-top:0">登録した動画（' + list.length + '本）</h2>';
   if(!list.length) h += '<p class="sub">まだ動画がありません。</p>';
-  list.forEach(v => { const exn = v.exId && EXMAP[v.exId] ? shortName(EXMAP[v.exId]) : ''; h += '<div style="display:flex;gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--line)"><img src="https://i.ytimg.com/vi/' + v.yid + '/hqdefault.jpg" alt="" style="width:110px;height:62px;object-fit:cover;border-radius:8px;flex:none"><div style="flex:1;min-width:0"><div style="font-weight:800">' + esc(v.title) + '</div><div class="sub">' + esc(v.date || '') + (exn ? '　' + esc(exn) : '') + '</div><div style="margin-top:4px;display:flex;gap:6px;flex-wrap:wrap"><button type="button" class="ghost" onclick="vidPlaySet(\'' + v.yid + '\')">再生</button><button type="button" class="ghost" onclick="window.open(\'https://www.youtube.com/watch?v=' + v.yid + '\',\'_blank\')">YouTubeで開く</button><button type="button" class="ghost" onclick="vidDel(\'' + v.id + '\')">削除</button></div></div></div>'; });
+  list.forEach(v => { const exn = v.exId && EXMAP[v.exId] ? shortName(EXMAP[v.exId]) : ''; h += '<div style="display:flex;gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--line)"><img src="https://i.ytimg.com/vi/' + v.yid + '/hqdefault.jpg" alt="" style="width:110px;height:62px;object-fit:cover;border-radius:8px;flex:none"><div style="flex:1;min-width:0"><div style="font-weight:800">' + esc(v.title) + '</div><div class="sub">' + esc(v.date || '') + (exn ? '　' + esc(exn) : '') + '</div><div style="margin-top:4px;display:flex;gap:6px;flex-wrap:wrap"><button type="button" class="ghost sm" onclick="vidPlaySet(\'' + v.yid + '\')">再生</button><button type="button" class="ghost sm" onclick="window.open(\'https://www.youtube.com/watch?v=' + v.yid + '\',\'_blank\')">YouTubeで開く</button><button type="button" class="ghost sm" onclick="vidDel(\'' + v.id + '\')">削除</button></div></div></div>'; });
   h += '</section>';
   return { title: '動画', html: h };
 };

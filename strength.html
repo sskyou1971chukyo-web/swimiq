@@ -754,7 +754,7 @@ VIEWS.detail = cur=>{ const e = EXMAP[cur.id]; const k = curDay(); const links =
     (e.merit&&e.merit.length?'<details class="more"><summary>メリット</summary><div class="inner note good">'+e.merit.map(esc).join('。<br>')+'。</div></details>':'')+
     (e.demerit&&e.demerit.length?'<details class="more"><summary>デメリット・注意</summary><div class="inner note bad">'+e.demerit.map(esc).join('。<br>')+'。</div></details>':'')+
     (e.refs&&e.refs.length?'<details class="more"><summary>根拠の文献（'+e.refs.length+'件）</summary><div class="inner"><ol class="refs">'+e.refs.map(r=>'<li>'+refItem(r, links.find(x=>x.k===r))+'</li>').join('')+'</ol></div></details>':'')+
-    '<details class="more"><summary>動画で見る</summary><div class="inner"><a target="_blank" rel="noopener" href="https://www.youtube.com/results?search_query='+encodeURIComponent(shortName(e)+' やり方')+'">ユーチューブで「'+esc(shortName(e))+'」を探す</a></div></details>',
+    '<details class="more"><summary>動画で見る</summary><div class="inner"><a target="_blank" rel="noopener" href="'+(ytLinkOf(e) || ('https://www.youtube.com/results?search_query='+encodeURIComponent(shortName(e)+' やり方')))+'">'+(ytLinkOf(e) ? '登録された動画を見る' : 'ユーチューブで「'+esc(shortName(e))+'」を探す')+'</a></div></details>',
     after(){ const a = $('#dAdd'); if(a) a.addEventListener('click',()=>{ if(a.disabled) return; const d = day(k); const last = lastOf(e.id, null); d.rows.push(newRow(e.id, last ? {kg:last.r.kg, reps:last.r.reps, sets:last.r.sets} : {kg:0, reps:5, sets:3})); if(!d.src) d.src = 'self'; save(); say('今日のメニューに入れました'); render(false); $('#dAdd').focus(); });
       $('#dFav').addEventListener('click',()=>{ const i = db.favs.indexOf(e.id); if(i<0) db.favs.push(e.id); else db.favs.splice(i,1); save(); render(false); $('#dFav').focus(); }); } }; };
 
@@ -2345,8 +2345,8 @@ function kcAppExFor(no){ const seen = new Set(); return EX.filter(e=>(kcForEx(e)
 VIEWS.card = cur=>{ const no = cur.no; const c = KC_CBY[no]; if(!c) return {title:'種目カード', html:'<p>カードが見つかりません。</p>'};
   const li = a=>'<ul>'+a.map(x=>'<li>'+kcLink(x)+'</li>').join('')+'</ul>';
   const blk = (k,n,t,body)=>'<details class="kc-blk kc-dt" data-ksec="'+k+'"'+(kcOpen[k]?' open':'')+'><summary><span class="kc-bt">'+(n?n+'　':'')+t+'</span></summary><div class="kc-bb">'+body+'</div></details>';
-  const yt = 'https://www.youtube.com/results?search_query='+encodeURIComponent(c.name.replace(/（.*?）/g,'')+' やり方');
   const same = kcAppExFor(no);
+  const yt = (same && same.length && ytLinkOf(same[0])) || 'https://www.youtube.com/results?search_query='+encodeURIComponent(c.name.replace(/（.*?）/g,'')+' やり方');
   return {title: c.name, html:
    '<div class="kc-top"><p class="kc-sub2">'+esc(c.sub)+'</p><p class="kc-no2"><b>'+esc(c.cat)+'</b>カード '+kcPad(no)+'</p></div>'+
    '<div class="kc-pic"><img src="'+KC_IMG[no]+'" alt="'+esc(c.name)+'の動きと、使う筋肉に色を付けた絵"></div>'+
@@ -2859,6 +2859,8 @@ joinPing();
 
 /* 更新のお知らせ：新しい版になったら最初の画面に説明を出す。更新のたびに APP_NEWS の先頭へ1件足す */
 const APP_NEWS = [
+   { v:'20261129t', date:'11月29日', items:[     '動画を登録した種目は、検索ではなく登録した動画が開くようにしました（全部の画面で）'   ] },
+
    { v:'20261129s', date:'11月29日', items:[     '選手の結果の画面から、動画のボタンを外しました'   ] },
 
    { v:'20261129r', date:'11月29日', items:[     '種目の動画の登録欄に「YouTubeにアップロードする」ボタンを足しました'   ] },

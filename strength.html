@@ -2858,6 +2858,8 @@ joinPing();
 
 /* 更新のお知らせ：新しい版になったら最初の画面に説明を出す。更新のたびに APP_NEWS の先頭へ1件足す */
 const APP_NEWS = [
+   { v:'20261129b', date:'11月29日', items:[     'リニューアル第2段です。選手のホームに「連続で続いている週」「今週の記録」「あと少しで自己ベスト」「チーム順位」が出るようになりました。自己ベストを更新すると入力画面で大きくお知らせします。コーチ画面では、対応が必要な件が一番上に出ます'   ] },
+
    { v:'20261129a', date:'11月29日', items:[     '見た目を大きく変えました（リニューアル第1段）。全体が明るい色になり、いちばん押すボタンは中京レッドに、数字は大きく、BIG3トータルは赤いカードで大きく出ます'   ] },
 
    { v:'20261128q', date:'11月28日', items:[     'カレンダー（計画）の色の付き方を直しました。日の文字が見えなくなっていた問題を解決しています'   ] },
@@ -3429,6 +3431,55 @@ const _coachCal = VIEWS.coach; VIEWS.coach = () => { const v = _coachCal(); v.ht
 '.big{font-size:2.6rem}',
 'h2{font-size:1.3rem}'
 ].join('\n'); document.head.appendChild(st2); }catch(e){} })();
+/* リニューアル第2段（2026-11-29）：ホームの仕掛け・ベスト更新のお祝い・コーチの要対応 */
+(function(){ try{ var st3 = document.createElement('style'); st3.textContent = [
+'.goalbar{height:10px;background:#E3EAF1;border-radius:99px;overflow:hidden;margin-top:8px}',
+'.goalbar i{display:block;height:100%;background:#C8102E;border-radius:99px}',
+'.rankrow{display:flex;justify-content:space-between;padding:7px 4px;border-top:1px solid #E7EDF3;font-weight:700}',
+'.rankrow.me{background:#FDECEF;border-radius:8px;font-weight:900}',
+'.alertcard{border:2px solid #C8102E;background:#FDECEF}',
+'.alrow{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:9px 0;border-top:1px solid #F3C6CE;font-weight:700}',
+'.pbban{background:#FFF3D6;border:2px solid #B58900;border-radius:14px;padding:12px;text-align:center;margin-bottom:12px}',
+'.pbban .t{font-size:1.35rem;font-weight:900;color:#7A5B00}',
+'.pbban .s{font-weight:800;color:#7A5B00;margin-top:2px}'
+].join('\n'); document.head.appendChild(st3); }catch(e){} })();
+function homeBoostHTML(){
+  const ks = Object.keys(db.days || {}).sort();
+  const trained = k => { const d = db.days[k]; return !!(d && d.rows && d.rows.some(r => r.status === 'done')); };
+  const doneKs = ks.filter(trained);
+  if(!doneKs.length) return '';
+  const wkSet = new Set(doneKs.map(k => weekStart(k)));
+  let streak = 0; { let cur = weekStart(today()); if(!wkSet.has(cur)) cur = addDays(cur, -7); while(wkSet.has(cur)){ streak++; cur = addDays(cur, -7); } }
+  const wkCount = doneKs.filter(k => weekStart(k) === weekStart(today())).length;
+  let near = null;
+  const exIds = new Set(); doneKs.forEach(k => db.days[k].rows.forEach(r => { if(r.status === 'done') exIds.add(r.exId); }));
+  exIds.forEach(id => { const b = bestOf(id, '9999-99-99'); if(!b) return; const h = histRows(id, '9999-99-99'); if(h.length < 2) return; const lastX = h[h.length - 1]; const lv = rowBest(lastX.r, lastX.k); if(lv == null || b.k === lastX.k) return; const gap = r1(b.v - lv); if(gap > 0 && gap <= 10 && (!near || gap < near.gap)) near = { id, gap, lv, bv: b.v }; });
+  let h = '<ul class="tiles"><li><span class="big">' + streak + '<small>週</small></span><span class="sub">連続で練習が続いています</span></li>' +
+    '<li><span class="big">' + wkCount + '<small>/3 回</small></span><span class="sub">今週の記録（目標3回）</span><span class="goalbar"><i style="width:' + Math.min(100, Math.round(wkCount / 3 * 100)) + '%"></i></span></li></ul>';
+  if(near) h += '<section class="card"><h2 style="margin-top:0">あと少しで自己ベスト</h2><p style="margin:0"><strong>' + esc(shortName(EXMAP[near.id])) + '</strong>　推定1RM ' + kg(near.lv) + ' kg（ベスト ' + kg(near.bv) + ' kg）<br><strong style="color:#C8102E;font-size:1.25rem">あと ' + kg(near.gap) + ' kg</strong></p></section>';
+  try{ const tn = teamNames(); if(tn && tn.length >= 3){ const tot = tn.map(n => ({ n, t: (teamBig3(n) || {}).total })).filter(x => x.t != null); if(tot.length >= 3 && tot.some(x => normName(x.n) === normName(db.me))){ tot.sort((a, b) => b.t - a.t); const rank = tot.findIndex(x => normName(x.n) === normName(db.me)) + 1;
+    h += '<section class="card"><h2 style="margin-top:0">チーム順位（BIG3トータル）</h2><p style="margin:0 0 6px"><span class="big">' + rank + '<small>位</small></span> <span class="sub">/ ' + tot.length + '人</span></p>' + tot.slice(0, 3).map((x, i) => '<div class="rankrow' + (normName(x.n) === normName(db.me) ? ' me' : '') + '"><span>' + (i + 1) + '位 ' + esc(x.n) + '</span><b>' + kg(x.t) + ' kg</b></div>').join('') + '</section>'; } } }catch(e){}
+  return h;
+}
+const _todayB = VIEWS.today; VIEWS.today = (p) => { const v = _todayB(p); try{ const add = homeBoostHTML(); if(add){ const i = v.html.indexOf('</div>', v.html.indexOf('pagehead')); if(i >= 0) v.html = v.html.slice(0, i + 6) + add + v.html.slice(i + 6); else v.html = add + v.html; } }catch(e){} return v; };
+const _drawSheetB = drawSheet; drawSheet = function(){ _drawSheetB(); try{
+  const d = day(sh.k); const r = d && d.rows ? d.rows.find(x => x.rid === sh.rid) : null; if(!r) return;
+  const tb = rowBest(r, sh.k); if(tb == null) return;
+  const pb = bestOf(r.exId, sh.k); if(!pb || tb <= pb.v) return;
+  const el = document.querySelector('#sheet .sheetin'); if(!el || el.querySelector('.pbban')) return;
+  const div = document.createElement('div'); div.className = 'pbban'; div.innerHTML = '<div class="t">自己ベスト更新！</div><div class="s">推定1RM ' + kg(tb) + ' kg（これまで ' + kg(pb.v) + ' kg ・ +' + kg(r1(tb - pb.v)) + ' kg）</div>';
+  el.insertBefore(div, el.firstChild);
+}catch(e){} };
+function coachAlertHTML(){
+  let rows = '', total = 0;
+  if(isCoach()){ teamNames().forEach(n => { const F = flagScan(n); if(F.flags.length){ total += F.flags.length; rows += '<div class="alrow"><span>' + esc(n) + '：おかしい記録 ' + F.flags.length + '件</span><button type="button" class="ghost sm" data-go="athlete" data-id="' + esc(n) + '">見る</button></div>'; } }); }
+  if(isOwner()){ const wants = (db.coachWants || []).filter(n => normName(n) !== normName(COACH_OWNER) && !(db.coachesCache || []).some(c => normName(c) === normName(n)) && !(db.coachDenied || []).some(d => normName(d) === normName(n)));
+    if(wants.length){ total += wants.length; rows += '<div class="alrow"><span>コーチ許可の希望 ' + wants.length + '件（' + wants.map(esc).join('、') + '）</span><button type="button" class="ghost sm" data-go="settings">設定で見る</button></div>'; } }
+  if(!total) return '';
+  return '<section class="card alertcard"><h2 style="margin-top:0;color:#B3261E">要対応 ' + total + '件</h2>' + rows + '</section>';
+}
+const _teamB = VIEWS.team; VIEWS.team = (p) => { const v = _teamB(p); try{ const card = coachAlertHTML(); if(card){ v.html = v.html.replace(/<div class="note warn" style="margin-bottom:12px">コーチ許可の希望が[\s\S]*?設定で確認する<\/button><\/div>/, ''); v.html = card + v.html; } }catch(e){} return v; };
+
 </script>
 <script>
 /* ネット版／ファイル版の目印（GitHub Pagesで開いたら「ネット版」） */

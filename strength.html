@@ -2858,6 +2858,8 @@ joinPing();
 
 /* 更新のお知らせ：新しい版になったら最初の画面に説明を出す。更新のたびに APP_NEWS の先頭へ1件足す */
 const APP_NEWS = [
+   { v:'20261129j', date:'11月29日', items:[     '全画面の点検で見つけた、文字が見えにくい3か所を直しました。選手カレンダーで記録のない日の日付、期分けのメゾのカードの文字、大会の日の表示です'   ] },
+
    { v:'20261129i', date:'11月29日', items:[     'コーチの選手一覧のカードを2行にしました。名前と最後の練習日、今週の重さと先週との比較だけが出ます（調子は選手の画面で見られます）'   ] },
 
    { v:'20261129h', date:'11月29日', items:[     '記録の入力画面で、「セットごとに重さを変える」の文字が背景と同化して見えなかったのを直しました'   ] },
@@ -3056,7 +3058,7 @@ VIEWS.acal = ()=>{ const names = teamNames(); const a = db.acal = db.acal || { n
   const rows = (teamByName()[a.name]) || []; const byDay = {}; rows.forEach(x=>{ const d = rowDate(x); (byDay[d] = byDay[d] || []).push(x); });
   const [yy, mm] = a.ym.split('-').map(Number); const nd = new Date(yy, mm, 0).getDate(); const first = new Date(yy, mm-1, 1).getDay();
   let cells = ''; for(let i = 0; i < first; i++) cells += '<span></span>';
-  for(let d = 1; d <= nd; d++){ const key = a.ym+'-'+String(d).padStart(2, '0'); const dr = byDay[key] || []; const n = dr.filter(x=>String(x['種類']) === '記録').length; const has = dr.length > 0; const pr2 = dr.find(x=>String(x['種類']) === '練習'); const pkk = pr2 ? (Number(pr2['動かした重さkg']) || 0) : 0; const cd2 = dr.find(x=>String(x['種類']) === '調子'); const fatN = cd2 ? Number(cd2['疲れ']) : 0; const dot = cd2 ? '<span style="color:'+(fatN>=4 ? '#ff9a9a' : fatN===3 ? '#ffd24d' : '#7ad67a')+'">●</span>' : ''; cells += '<button type="button" data-acday="'+key+'" aria-pressed="'+(a.day === key)+'" style="min-height:44px;border-radius:8px;border:1px solid '+(a.day === key ? '#C8102E' : '#3a3b3d')+';background:'+(has ? '#26314d' : 'transparent')+';color:#fff">'+d+(n ? '<br><small>'+n+'種目</small>' : '')+(pkk ? '<br><small>'+kg(pkk)+' kg</small>' : '')+(dot ? '<br>'+dot : '')+'</button>'; }
+  for(let d = 1; d <= nd; d++){ const key = a.ym+'-'+String(d).padStart(2, '0'); const dr = byDay[key] || []; const n = dr.filter(x=>String(x['種類']) === '記録').length; const has = dr.length > 0; const pr2 = dr.find(x=>String(x['種類']) === '練習'); const pkk = pr2 ? (Number(pr2['動かした重さkg']) || 0) : 0; const cd2 = dr.find(x=>String(x['種類']) === '調子'); const fatN = cd2 ? Number(cd2['疲れ']) : 0; const dot = cd2 ? '<span style="color:'+(fatN>=4 ? '#ff9a9a' : fatN===3 ? '#ffd24d' : '#7ad67a')+'">●</span>' : ''; cells += '<button type="button" data-acday="'+key+'" aria-pressed="'+(a.day === key)+'" style="min-height:44px;border-radius:8px;border:1px solid '+(a.day === key ? '#C8102E' : '#3a3b3d')+';background:'+(has ? '#26314d' : 'transparent')+';color:'+(has ? '#fff' : '#10151B')+'">'+d+(n ? '<br><small>'+n+'種目</small>' : '')+(pkk ? '<br><small>'+kg(pkk)+' kg</small>' : '')+(dot ? '<br>'+dot : '')+'</button>'; }
   const dayRows = a.day ? (byDay[a.day] || []) : [];
   const recs = dayRows.filter(x=>String(x['種類']) === '記録'); const cond = dayRows.find(x=>String(x['種類']) === '調子'); const prac = dayRows.find(x=>String(x['種類']) === '練習');
   return { title:'選手カレンダー', html:
@@ -3550,6 +3552,12 @@ const _teamB = VIEWS.team; VIEWS.team = (p) => { const v = _teamB(p); try{ const
 '.rmain .a2r{display:flex;justify-content:space-between;align-items:baseline;gap:10px;min-width:0}',
 '.rmain .a2last{color:#5D6874;font-size:.88rem;white-space:nowrap}'
 ].join('\n'); document.head.appendChild(st10); }catch(e){} })();
+/* 点検で見つけた色の修正（2026-11-29） */
+(function(){ try{ var st11 = document.createElement('style'); st11.textContent = [
+'#pz .meso{background:#fff}',
+'#pz .mcal .c.race{background:#FDE8E5;outline-color:#C8102E}',
+'#pz .mcal .c.race .r{color:#B3261E}'
+].join('\n'); document.head.appendChild(st11); }catch(e){} })();
 </script>
 <script>
 /* ネット版／ファイル版の目印（GitHub Pagesで開いたら「ネット版」） */

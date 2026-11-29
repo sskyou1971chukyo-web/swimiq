@@ -949,7 +949,7 @@ VIEWS.team = ()=>{ const by = teamByName(); const names = Object.keys(by).sort((
     '<div class="stack two"><button type="button" class="cta" id="tmFetch">最新の記録を取り込む</button>'+(T.at?'<p class="sub" style="align-self:center">取り込み '+new Date(T.at).toLocaleString('ja-JP')+'（記録 '+((T.rows||[]).length)+'行）</p>':'')+'</div>'+(names.length?'<div class="chips" role="group" aria-label="選手の並び順" style="margin:0 0 10px"><button type="button" class="chip" data-tmsort="recent" aria-pressed="'+(db.tmSort!=='stale')+'">最近練習した順</button><button type="button" class="chip" data-tmsort="stale" aria-pressed="'+(db.tmSort==='stale')+'">お休みが長い順</button></div>':'')+
     (!db.coachKey?'<div class="note warn">取り込みには、GASに書いたコーチの合言葉が要ります。設定で入れてください。</div>':'')+
     (names.length ? '<ul class="exl">'+names.map(n=>{ const s = athleteSummary(n, by[n]); const stale = s.last && s.last<addDays(today(),-7);
-      return '<li><button type="button" class="rmain" data-go="athlete" data-id="'+esc(n)+'"><span class=\"a2r\"><strong>'+esc(n)+(stale?' <span class="tag warn">1週間以上なし</span>':'')+(typeof flagScan === 'function' && flagScan(n).flags.length ? ' <span class="tag warn">おかしい記録あり</span>' : '')+'</strong><span class=\"a2last\">最後の練習 ' +(s.last?md(s.last):'なし')+'</span></span><span class=\"a2r\"><span class=\"d\">今週 <b>'+kg(s.wk)+' kg</b></span><span class=\"d\">'+tmDiffHTML(s)+'（先週 '+kg(s.prev)+' kg）</span></span>'+'</button></li>'; }).join('')+'</ul>' : '<p class="sub">まだ記録がありません。「最新の記録を取り込む」を押してください。</p>'),
+      return '<li><button type="button" class="rmain" data-go="athlete" data-id="'+esc(n)+'"><span class=\"a2r\"><strong>'+esc(n)+(stale?' <span class="tag warn">1週間以上なし</span>':'')+(typeof flagScan === 'function' && flagScan(n).flags.length ? ' <span class="tag warn">おかしい記録あり</span>' : '')+'</strong><span class=\"a2last\">最後の練習 ' +(s.last?md(s.last):'なし')+'</span></span><span class=\"a2r\">' + athCardRow2(n, s) + '</span>'+'</button></li>'; }).join('')+'</ul>' : '<p class="sub">まだ記録がありません。「最新の記録を取り込む」を押してください。</p>'),
     after(){ $('#tmFetch').addEventListener('click',()=>fetchAll(true)); } }; };
 VIEWS.athlete = cur=>{ const n = cur.id; const rows = srcRows(n); const days = {}; rows.forEach(x=>{ const k = rowDate(x); (days[k] = days[k]||[]).push(x); }); const ks = Object.keys(days).sort().reverse().slice(0,30);
   const ex = {}; rows.forEach(x=>{ if(String(x['種類'])==='記録' && Number(x['推定1RM'])>0){ const k = String(x['種目']); (ex[k] = ex[k]||[]).push([rowDate(x), Number(x['推定1RM'])]); } });
@@ -2858,6 +2858,8 @@ joinPing();
 
 /* 更新のお知らせ：新しい版になったら最初の画面に説明を出す。更新のたびに APP_NEWS の先頭へ1件足す */
 const APP_NEWS = [
+   { v:'20261129k', date:'11月29日', items:[     'コーチの選手一覧のカードの2行目が、BIG3トータルと4週前との差になりました。「強くなっているか」が一目で分かります。BIG3がそろっていない選手は、今週の回数と、あと何種目かが出ます'   ] },
+
    { v:'20261129j', date:'11月29日', items:[     '全画面の点検で見つけた、文字が見えにくい3か所を直しました。選手カレンダーで記録のない日の日付、期分けのメゾのカードの文字、大会の日の表示です'   ] },
 
    { v:'20261129i', date:'11月29日', items:[     'コーチの選手一覧のカードを2行にしました。名前と最後の練習日、今週の重さと先週との比較だけが出ます（調子は選手の画面で見られます）'   ] },
@@ -3558,6 +3560,20 @@ const _teamB = VIEWS.team; VIEWS.team = (p) => { const v = _teamB(p); try{ const
 '#pz .mcal .c.race{background:#FDE8E5;outline-color:#C8102E}',
 '#pz .mcal .c.race .r{color:#B3261E}'
 ].join('\n'); document.head.appendChild(st11); }catch(e){} })();
+/* 選手カード2行目：BIG3トータルと4週前比（2026-11-29） */
+function teamBig3AsOf(name, cutoff){ const rows = (teamByName()[name] || []); const recNames = [...new Set(rows.filter(x=>String(x['種類']) === '記録').map(x=>String(x['種目'])))];
+  const parts = BIG3.map(l=>{ let best = null; recNames.forEach(rn=>{ const e = exByName(rn); if(e && (l.ids || []).includes(e.id)) rmHist(name, rn).forEach(p=>{ if(p.k <= cutoff && (best == null || p.v > best)) best = p.v; }); }); return { name:l.name, best:best }; });
+  const ok = parts.every(p=>p.best != null); return { parts:parts, total: ok ? r1(parts.reduce((t,p)=>t + p.best, 0)) : null }; }
+function athCardRow2(n, s){ const now = teamBig3(n);
+  if(now.total != null){ const past = teamBig3AsOf(n, addDays(today(), -28)); let right;
+    if(past.total != null){ const d = r1(now.total - past.total);
+      right = d > 0 ? '<span style="color:#0E7A34;font-weight:700">+'+kg(d)+' kg</span>（4週前比）' : d < 0 ? '<span style="color:#B3261E;font-weight:700">'+kg(d)+' kg</span>（4週前比）' : '±0 kg（4週前比）';
+    } else right = '4週前は記録なし';
+    return '<span class="d">BIG3 <b>'+kg(now.total)+' kg</b></span><span class="d">'+right+'</span>'; }
+  const rows = (teamByName()[n] || []); const w0 = weekStart(today());
+  const cnt = new Set(rows.filter(x=>String(x['種類']) === '練習' && weekStart(rowDate(x)) === w0).map(rowDate)).size;
+  const have = now.parts.filter(p=>p.best != null).length;
+  return '<span class="d">今週 <b>'+cnt+'回</b></span><span class="d">BIG3 '+(have ? 'あと'+(3-have)+'種目で表示' : '記録なし')+'</span>'; }
 </script>
 <script>
 /* ネット版／ファイル版の目印（GitHub Pagesで開いたら「ネット版」） */

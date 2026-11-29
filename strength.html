@@ -2860,6 +2860,8 @@ joinPing();
 
 /* 更新のお知らせ：新しい版になったら最初の画面に説明を出す。更新のたびに APP_NEWS の先頭へ1件足す */
 const APP_NEWS = [
+   { v:'20261129ab', date:'11月29日', items:[     '選手の「マイページ」ができました。「今日」の画面の上のボタンから開けます',     '体重・スキンフォールド・種目ごとの1RM・BIG3トータルの進み具合が、グラフで見られます'   ] },
+
    { v:'20261129aa', date:'11月29日', items:[     'メニュー作りの上のボタンを短くしました。「メニュー」と「提案」です'   ] },
 
    { v:'20261129z', date:'11月29日', items:[     '選手の比較で、種目に「BIG3トータル」が入りました。選ぶと全員のトータル順位が出ます',     'まだ3種目そろっていない選手は、順位のところに「未測定」と出ます'   ] },
@@ -3792,6 +3794,58 @@ function athCardRow2(n, s){ const now = teamBig3(n);
   const cnt = new Set(rows.filter(x=>String(x['種類']) === '練習' && weekStart(rowDate(x)) === w0).map(rowDate)).size;
   const have = now.parts.filter(p=>p.best != null).length;
   return '<span class="d">今週 <b>'+cnt+'回</b></span><span class="d">BIG3 '+(have ? 'あと'+(3-have)+'種目で表示' : '記録なし')+'</span>'; }
+/* ============ 選手のマイページ（2026-11-29） ============
+   自分の記録をグラフで見る画面。体重・スキンフォールド・1RM・BIG3・その他。
+   データは今ある記録（db.bw、db.tests、練習の記録）をそのまま使う。入れ直しは不要。 */
+function myBig3Series(){ const rows = myRows().filter(x => String(x['種類']) === '記録');
+  const byEx = {}; rows.forEach(x => { const nm = String(x['種目'] || ''); const v = Number(x['推定1RM']); const k = rowDate(x); if(!nm || !(v > 0) || !k) return; (byEx[nm] = byEx[nm] || []).push({ k:k, v:v }); });
+  Object.keys(byEx).forEach(nm => byEx[nm].sort((a, b) => a.k < b.k ? -1 : 1));
+  const bestTo = (nm, d) => { let b = null; (byEx[nm] || []).forEach(p => { if(p.k <= d && (b == null || p.v > b)) b = p.v; }); return b; };
+  const parts = BIG3.map(l => ({ name: l.name, names: Object.keys(byEx).filter(rn => { const e = exByName(rn); return e && (l.ids || []).includes(e.id); }) }));
+  const partAt = (p, d) => { let b = null; p.names.forEach(nm => { const v = bestTo(nm, d); if(v != null && (b == null || v > b)) b = v; }); return b; };
+  const dates = [...new Set(parts.flatMap(p => p.names.flatMap(nm => byEx[nm].map(x => x.k))))].sort();
+  const pts = []; dates.forEach(d => { let sum = 0, ok = true; parts.forEach(p => { const b = partAt(p, d); if(b == null) ok = false; else sum += b; }); if(ok) pts.push([new Date(d + 'T12:00:00').getTime(), r1(sum)]); });
+  const lastD = dates[dates.length - 1];
+  const cur = parts.map(p => ({ name: p.name, best: lastD ? partAt(p, lastD) : null }));
+  const total = cur.length && cur.every(p => p.best != null) ? r1(cur.reduce((t, p) => t + p.best, 0)) : null;
+  return { pts: pts, parts: cur, total: total }; }
+function myBig3Rank(selfTotal){ if(selfTotal == null) return null; const me = db.me || ''; if(!me) return null;
+  const names = [...new Set([me].concat(teamNames()))];
+  const list = names.map(n => n === me ? selfTotal : (teamBig3(n) || {}).total).filter(t => t != null).sort((a, b) => b - a);
+  if(list.length < 3) return null; return { rank: list.indexOf(selfTotal) + 1, of: list.length }; }
+VIEWS.mypage = () => { const me = db.me || ''; const td = today();
+  const b3 = myBig3Series(); const rank = myBig3Rank(b3.total);
+  const b3diff = b3.pts.length > 1 ? r1(b3.pts[b3.pts.length - 1][1] - b3.pts[0][1]) : 0;
+  const big3Card = '<div class="card"><h2>BIG3トータル</h2>' +
+    (b3.total != null ? '<div class="big">' + kg(b3.total) + '<small>kg</small></div>' +
+      '<p class="sub">' + (rank ? 'チーム ' + rank.rank + '位（' + rank.of + '人中）　' : '') + (b3.pts.length > 1 ? (b3diff > 0 ? '<strong style="color:var(--green)">+' + kg(b3diff) + ' kg</strong>（最初から）' : b3diff < 0 ? '<strong style="color:var(--red)">' + kg(b3diff) + ' kg</strong>（最初から）' : '最初と変わっていません') : '') + '</p>' +
+      (b3.pts.length > 1 ? lineSVG(b3.pts, '#C8102E', ' kg') : '<p class="sub">記録が2日以上になるとグラフが出ます。</p>')
+    : '<p class="sub">BIG3（ベンチプレス・デッドリフト・スクワット）がそろうと、トータルが出ます。</p>') +
+    '<ul class="rows">' + b3.parts.map(p => '<li class="row"><span class="rmain"><strong>' + esc(p.name) + '</strong></span><b>' + (p.best != null ? kg(p.best) + ' kg' : '未測定') + '</b></li>').join('') + '</ul></div>';
+  const bwA = (db.bw || []).slice().sort((a, b) => a.date < b.date ? -1 : 1);
+  const bwp = bwA.slice(-30).map(x => [new Date(x.date + 'T12:00:00').getTime(), Number(x.w)]);
+  const lastB = bwA[bwA.length - 1];
+  const bwDiff = bwp.length > 1 ? r1(bwp[bwp.length - 1][1] - bwp[0][1]) : 0;
+  const bwCard = '<div class="card"><h2>体重</h2>' + (lastB ? '<div class="big">' + lastB.w + '<small>kg</small></div><p class="sub">最新 ' + md(lastB.date) + (bwp.length > 1 ? '　' + (bwDiff > 0 ? '+' + bwDiff : '' + bwDiff) + ' kg（最初から）' : '') + '</p>' + lineSVG(bwp, '#10151B', ' kg') : '<p class="sub">練習前に体重を入れると、推移が出ます。</p>') + '</div>';
+  const tests = (db.tests || []).slice().sort((a, b) => a.date < b.date ? -1 : 1);
+  const tSer = key => tests.filter(t => num(t[key]) != null).map(t => ({ k: t.date, v: Number(t[key]) }));
+  const toPts = s => s.map(x => [new Date(x.k + 'T12:00:00').getTime(), x.v]);
+  const skin = tSer('skin'); const lastS = skin[skin.length - 1];
+  const skinDiff = skin.length > 1 ? r1(skin[skin.length - 1].v - skin[0].v) : 0;
+  const skinCard = '<div class="card"><h2>スキンフォールド（合計）</h2>' + (lastS ? '<div class="big">' + lastS.v + '<small>mm</small></div><p class="sub">最新 ' + md(lastS.k) + (skin.length > 1 ? '　' + (skinDiff > 0 ? '+' + skinDiff : '' + skinDiff) + ' mm（最初から）' : '') + '</p>' + lineSVG(toPts(skin), '#10151B', ' mm') : '<p class="sub">測定でスキンフォールドを記録すると、推移が出ます。</p>') + '</div>';
+  const mini = (label, s, unit) => s.length ? '<h3>' + label + '　最新 ' + s[s.length - 1].v + unit + '</h3>' + lineSVG(toPts(s), '#10151B', unit) : '';
+  const w0 = weekStart(td); const weeks = []; for(let i = 7; i >= 0; i--){ const k = addDays(w0, -7 * i); weeks.push({ label: md(k) + '週', v: weekVol(k) }); }
+  const otherCard = '<div class="card"><h2>その他</h2>' + mini('CMJ（反動あり）', tSer('cmj'), ' cm') + mini('安静時心拍', tSer('hr'), ' 拍') + mini('HRV', tSer('hrv'), '') +
+    '<h3>動かした重さ（週ごと）　今週 ' + kg(weekVol(w0)) + ' kg</h3>' + barsSVG(weeks, ' kg') + '</div>';
+  return { title: 'マイページ', html:
+    '<p class="sub" style="margin-top:10px">' + esc(me) + ' のマイページ</p>' + big3Card + bwCard + skinCard +
+    '<div class="card">' + rmHTML(SELF_KEY) + '</div>' + otherCard +
+    '<button type="button" class="ghost" id="mpTest">測定を記録する（CMJ・スキンフォールド・心拍）</button>' +
+    '<p class="sub">体重・測定・練習の記録は、今まで入れたものがそのまま出ます。</p>',
+    after(){ const s = $('#rmSel'); if(s) s.addEventListener('change', () => { athEx[SELF_KEY] = s.value; render(false); const n = $('#rmSel'); if(n) n.focus(); });
+      const b = $('#mpTest'); if(b) b.addEventListener('click', () => { db.resSec = 'test'; save(); go('result'); }); } }; };
+/* 今日の画面の上にマイページへのボタンを置く */
+const _todayMp = VIEWS.today; VIEWS.today = (p) => { const v = _todayMp(p); try{ if(!isCoach()){ const btn = '<button type="button" class="cta" data-go="mypage" style="margin:10px 0 2px">マイページ（自分の記録とグラフ）</button>'; const i = v.html.indexOf('</div>', v.html.indexOf('pagehead')); if(i >= 0) v.html = v.html.slice(0, i + 6) + btn + v.html.slice(i + 6); else v.html = btn + v.html; } }catch(e){} return v; };
 </script>
 <script>
 /* ネット版／ファイル版の目印（GitHub Pagesで開いたら「ネット版」） */

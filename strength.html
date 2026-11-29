@@ -2645,7 +2645,7 @@ VIEWS.coach = ()=>{ const d = draft(); const tk = today(); const live = (db.sent
         : '<div class="note warn">'+esc(n)+'さんの記録がまだありません。'+(db.coachKey?'記録が届くと、ここに分析が出ます。':'設定でコーチの合言葉を入れると、記録を取り込めます。')+'</div>')+
       (rec ? '<button type="button" class="'+(d.rows.length?'ghost':'cta')+'" id="czMake" style="margin-top:12px">'+(d.rows.length?esc(n)+'に合わせて案を作り直す（今の種目と入れ替わります）':esc(n)+'に合わせてメニューを作る')+'</button>' : '')+
       (rec ? '<button type="button" class="ghost" id="czAdd" style="margin-top:8px">足りない種目を自動で追加する</button>' : '')+
-      (mc.length ? '<p class="sub" style="margin:12px 0 6px"><strong>足りない種目の候補</strong>　押すと、その種目がメニューに入ります。</p><div style="display:flex;flex-wrap:wrap;gap:8px">'+mc.map(c=>'<button type="button" class="ghost" data-czmiss="'+c.e.id+'" data-why="'+esc(c.why)+'" data-purp="'+c.purp+'">'+esc(shortName(c.e))+'<span class="cz-tag need">'+esc(c.why)+'</span></button>').join('')+'</div>' : '')+
+      (mc.length ? '<p class="sub" style="margin:12px 0 6px"><strong>足りない種目の候補</strong>　押すと、その種目がメニューに入ります。</p><div style="display:flex;flex-wrap:wrap;gap:8px">'+mc.map(c=>'<button type="button" class="ghost" data-czmiss="'+c.e.id+'" data-why="'+esc(c.why)+'" data-purp="'+c.purp+'"><span class="cz-miss-name">'+esc(shortName(c.e))+'</span><span class="cz-tag need">'+esc(c.why)+'</span></button>').join('')+'</div>' : '')+
       (czPrev ? '<button type="button" class="link" id="czUndo">案を作る前の種目に戻す</button>' : '')+
       '<div class="stack two" style="margin-top:8px"><button type="button" class="ghost" data-go="ex" data-pick="1" id="czManual">自分で種目を選ぶ</button>'+(live.length?'<button type="button" class="ghost" id="czCopy">前回を写す</button>':'<span></span>')+'</div>'+
       PZ_BTN(n, n+'の期分けを開く'); }
@@ -2859,6 +2859,8 @@ joinPing();
 
 /* 更新のお知らせ：新しい版になったら最初の画面に説明を出す。更新のたびに APP_NEWS の先頭へ1件足す */
 const APP_NEWS = [
+   { v:'20261129w', date:'11月29日', items:[     '足りない種目の候補は、1行目に種目名、2行目に理由が出る並びにしました'   ] },
+
    { v:'20261129v', date:'11月29日', items:[     'メニュー作りの画面に黒いまま残っていた部分（上の帯と、数字のカード）を、明るい画面に合わせました'   ] },
 
    { v:'20261129u', date:'11月29日', items:[     'メニュー作りの見出しを短くして、文字が改行で割れないようにしました'   ] },
@@ -3611,6 +3613,11 @@ const _teamB = VIEWS.team; VIEWS.team = (p) => { const v = _teamB(p); try{ const
 '.autobox{background:#fff}',
 '.pklist{background:#fff}'
 ].join(' '); document.head.appendChild(st16); }catch(e){} })();
+/* 足りない種目の候補：1行目に種目名、2行目に理由（2026-11-29） */
+(function(){ try{ const st17 = document.createElement('style'); st17.textContent = [
+'button[data-czmiss]{display:flex;flex-direction:column;align-items:flex-start;gap:6px;text-align:left;flex:1 1 100%;width:100%}',
+'.cz-miss-name{font-size:1.05rem;line-height:1.35}'
+].join(' '); document.head.appendChild(st17); }catch(e){} })();
 /* 種目ごとのYouTube動画の登録（2026-11-29） */
 function ytExByName(name){ return EX.find(e => shortName(e) === name) || EX.find(e => e.name === name) || null; }
 function ytLinkOf(e){ if(!e) return ''; db.ytLinks = db.ytLinks || {}; return db.ytLinks[e.id] || e.video || ''; }

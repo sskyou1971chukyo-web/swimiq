@@ -2859,6 +2859,8 @@ joinPing();
 
 /* 更新のお知らせ：新しい版になったら最初の画面に説明を出す。更新のたびに APP_NEWS の先頭へ1件足す */
 const APP_NEWS = [
+   { v:'20261129p', date:'11月29日', items:[     '種目の画面でYouTube動画を登録できるようにしました。登録すると「YouTubeで動画を見る」ボタンで、その動画が開きます'   ] },
+
    { v:'20261129o', date:'11月29日', items:[     '動画画面の表示の崩れを直しました'   ] },
 
    { v:'20261129n', date:'11月29日', items:[     '動画（YouTube）を登録して、アプリの中で見られるようにしました。「今日」と選手一覧の上のボタンから開けます'   ] },
@@ -3587,6 +3589,51 @@ const _teamB = VIEWS.team; VIEWS.team = (p) => { const v = _teamB(p); try{ const
 '.vidfld span{display:block;font-weight:700;margin-bottom:4px}',
 '.vidfld input,.vidfld select{width:100%;box-sizing:border-box}'
 ].join('\n'); document.head.appendChild(st14); }catch(e){} })();
+/* 種目ごとのYouTube動画の登録（2026-11-29） */
+function ytExByName(name){ return EX.find(e => shortName(e) === name) || EX.find(e => e.name === name) || null; }
+function ytLinkOf(e){ if(!e) return ''; db.ytLinks = db.ytLinks || {}; return db.ytLinks[e.id] || e.video || ''; }
+let _ytSeq = 0;
+const _kcYtBtnOrig = kcYtBtn;
+kcYtBtn = function(name, id){
+  const e = ytExByName(name);
+  const link = ytLinkOf(e);
+  let h;
+  if(link && e){
+    const q = String(name).replace(/（.*?）/g, '').replace(/\(.*?\)/g, '');
+    h = '<a class="kc-ytbtn"' + (id ? ' id="' + id + '"' : '') + ' target="_blank" rel="noopener" href="' + esc(link) + '" aria-label="ユーチューブで' + esc(q) + 'の動画を見る（新しい画面で開きます）"><img src="' + KC_YTLOGO + '" alt=""><span>で動画を見る</span></a>';
+  } else {
+    h = _kcYtBtnOrig(name, id);
+  }
+  if(e){
+    _ytSeq++;
+    h += '<details class="more"><summary>YouTube動画を登録する</summary><div class="inner">'
+      + (link ? '<p class="sub" style="margin-top:0">いまの登録：' + esc(link) + '</p>' : '<p class="sub" style="margin-top:0">まだ登録がありません。登録すると、上のボタンでその動画が開きます。</p>')
+      + '<div class="vidfld"><span>YouTubeのリンク</span><input type="url" id="ytIn' + _ytSeq + '" placeholder="https://youtu.be/…" autocomplete="off"></div>'
+      + '<button type="button" class="ghost sm" data-ytsave="' + esc(e.id) + '" data-ytin="ytIn' + _ytSeq + '">登録する</button>'
+      + (link && (db.ytLinks || {})[e.id] ? ' <button type="button" class="ghost sm" data-ytdel="' + esc(e.id) + '">登録を消す</button>' : '')
+      + '</div></details>';
+  }
+  return h;
+};
+document.addEventListener('click', (ev) => {
+  const sv = ev.target.closest('[data-ytsave]');
+  if(sv){
+    const inp = document.getElementById(sv.dataset.ytin);
+    const yid = ytId(inp ? inp.value : '');
+    if(!yid){ alert('YouTubeのリンクを確認してください'); return; }
+    db.ytLinks = db.ytLinks || {};
+    db.ytLinks[sv.dataset.ytsave] = 'https://www.youtube.com/watch?v=' + yid;
+    save(); render(true);
+    return;
+  }
+  const dl = ev.target.closest('[data-ytdel]');
+  if(dl){
+    if(!confirm('この種目の動画の登録を消しますか？')) return;
+    db.ytLinks = db.ytLinks || {};
+    delete db.ytLinks[dl.dataset.ytdel];
+    save(); render(true);
+  }
+});
 /* 動画（YouTube）の登録と再生（2026-11-29） */
 let vidPlay = null;
 function ytId(u){ if(!u) return ''; u = String(u).trim(); const m = u.match(/(?:youtube\.com\/(?:watch\?v=|shorts\/|live\/|embed\/)|youtu\.be\/)([A-Za-z0-9_-]{6,})/); if(m) return m[1]; if(/^[A-Za-z0-9_-]{11}$/.test(u)) return u; return ''; }

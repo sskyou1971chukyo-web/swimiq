@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#C8102E">
+<title>SWIMIQ DRILLS</title>
+<link rel="icon" href="strength-icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="strength-icon-180.png">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#EDF1F5;color:#10151B;font-family:-apple-system,BlinkMacSystemFont,'Hiragino Sans','Noto Sans JP',sans-serif}
+#brand{background:#C8102E;color:#fff;font-weight:800;font-style:italic;font-size:1.28rem;padding:6px 12px;margin:8px 10px 0;border-radius:12px;display:flex;align-items:center;gap:8px}
+#brand .pill{background:#fff;color:#C8102E;font-style:normal;font-size:.62rem;font-weight:800;border-radius:5px;padding:2px 6px;letter-spacing:.08em}
+#brand a{margin-left:auto;font-style:normal;font-size:.78rem;color:#fff;text-decoration:none;border:1px solid rgba(255,255,255,.7);border-radius:8px;padding:5px 9px;font-weight:700}
+main{padding:10px;max-width:640px;margin:0 auto}
+h1{font-size:1.15rem;margin:8px 0}
+h2{font-size:1.02rem;margin:0 0 6px}
+.sub{color:#5D6874;font-size:.84rem}
+.card{background:#fff;border:1px solid #D9E0E8;border-radius:14px;padding:10px 12px;margin:8px 0}
+input[type=text],input[type=url],select,textarea{width:100%;min-height:44px;border:1px solid #8FA6C0;background:#E2EDF9;border-radius:10px;font-size:.95rem;padding:8px 10px;color:#10151B}
+textarea{min-height:76px;resize:vertical}
+input:focus,select:focus,textarea:focus{outline:none;border-color:#C8102E}
+label.f{display:block;font-size:.86rem;font-weight:700;margin:10px 0 4px}
+button{font-family:inherit;cursor:pointer}
+.cta{display:block;width:100%;background:#C8102E;color:#fff;border:none;border-radius:12px;min-height:52px;font-size:1rem;font-weight:800;margin:8px 0}
+.ghost{display:block;width:100%;background:#fff;border:1px solid #B9C7D6;border-radius:12px;min-height:46px;font-size:.95rem;font-weight:700;color:#10151B;margin:8px 0;padding:8px}
+.ghost.sm{display:inline-block;width:auto;min-height:38px;font-size:.86rem;padding:4px 12px;margin:4px 4px 4px 0}
+.rowbtn{display:flex;gap:10px;width:100%;text-align:left;background:#fff;border:1px solid #D9E0E8;border-radius:14px;padding:8px 10px;margin:6px 0;align-items:center}
+.thb{flex:none;width:56px;height:56px;border-radius:10px;overflow:hidden;background:#EDF1F5;display:flex;align-items:center;justify-content:center}
+.thb img{width:100%;height:100%;object-fit:cover;display:block}
+.thb.none{background:#3A4450;color:#fff;font-weight:800;font-size:.8rem;padding:4px;text-align:center}
+.rmain{flex:1;min-width:0}
+.rmain strong{display:block;font-size:1rem}
+.rmain .d{color:#5D6874;font-size:.8rem;display:block;margin-top:2px}
+.chip{display:inline-block;background:#DCE4EC;border-radius:999px;padding:1px 9px;font-size:.74rem;font-weight:700;color:#10151B}
+.ytbadge{display:inline-block;background:#C8102E;color:#fff;border-radius:999px;padding:1px 9px;font-size:.74rem;font-weight:700}
+.bigimg{width:100%;border-radius:12px;display:block;margin:8px 0}
+.bigph{width:100%;height:150px;border-radius:12px;background:#3A4450;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:1.2rem;margin:8px 0}
+details.more{margin:10px 0}
+details.more summary{background:#fff;border:1px solid #B9C7D6;border-radius:10px;padding:8px 12px;font-size:.88rem;font-weight:700;cursor:pointer;list-style:none}
+details.more .inner{padding:8px 2px}
+.ytbtn{display:flex;align-items:center;gap:10px;justify-content:center;background:#F2F2F2;border-radius:12px;min-height:56px;text-decoration:none;color:#10151B;font-weight:800;margin:8px 0}
+.ytbtn .pl{background:#FF0033;color:#fff;border-radius:7px;padding:3px 9px;font-size:.85rem}
+.bar{display:flex;gap:8px;align-items:center}
+.bar .ghost{margin:0}
+#toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:#10151B;color:#fff;border-radius:999px;padding:9px 18px;font-size:.88rem;opacity:0;pointer-events:none;transition:opacity .25s;z-index:50}
+#toast.on{opacity:.94}
+</style></head><body>
+<div id="brand">SWIMIQ <span class="pill">DRILLS</span><a href="https://sskyou1971chukyo-web.github.io/swimiq/strength.html">筋力アプリへ</a></div>
+<main id="app"></main>
+<div id="toast"></div>
+<script>
+'use strict';
+var CATS = ['自由形','平泳ぎ','背泳ぎ','バタフライ','個人メドレー','スタート','ターン','姿勢','キック','プル','スカーリング','パワー'];
+var KEY = 'swimiqDrills_v1';
+function seed(){ return [
+ {id:'d_start_band', name:'バンド抵抗スタートジャンプ', cat:'スタート', desc:'スタートの構え（フラットスタート姿勢）から、肩にかけたチューブ（バンド）の抵抗に逆らって爆発的に前方へ飛び出し、ストリームライン姿勢へ移行する陸上ドリル。', points:'構えで腰を高く保つ。飛び出しと同時に腕をストリームラインに。着地は静かに。', yt:'', img:''},
+ {id:'d_fr_catchup', name:'キャッチアップ', cat:'自由形', desc:'片手が前に入水してから反対の手が動き始める。タイミングとストリームラインを確認する基本ドリル。', points:'前の手は動かさない。頭は水面と水平に。', yt:'', img:''},
+ {id:'d_br_2k1p', name:'2キック1プル', cat:'平泳ぎ', desc:'1回のプルに対してキックを2回入れ、キックのタイミングとグライドを身につける。', points:'2回目のキックの後に長く滑る。顎を引いて抵抗を減らす。', yt:'', img:''},
+ {id:'d_bk_double', name:'ダブルアーム（両手同時）', cat:'背泳ぎ', desc:'両腕を同時に回し、体のローリングと推進の向きを確認する。', points:'小指から入水。体の軸をぶらさない。', yt:'', img:''},
+ {id:'d_fly_one', name:'片手バタフライ', cat:'バタフライ', desc:'片手だけでバタフライを泳ぎ、タイミングと体のうねりを覚える。もう片手は前か体側に置く。', points:'キックは2回、入水とキャッチに合わせる。呼吸は前方へ低く。', yt:'', img:''},
+ {id:'d_im_switch', name:'種目切り替えドリル', cat:'個人メドレー', desc:'25mごとに種目を切り替え、ターン前後の流れと各種目の最初の数ストロークを磨く。', points:'切り替えの前後でスピードを落とさない。', yt:'', img:''},
+ {id:'d_turn_stream', name:'壁蹴りストリームライン', cat:'ターン', desc:'ターン後に壁を強く蹴り、ストリームラインでどこまで進めるかを競う。', points:'蹴る前に体を小さくまとめる。蹴った後は動かずに滑る。', yt:'', img:''},
+ {id:'d_pos_streamkick', name:'ストリームラインキック', cat:'姿勢', desc:'腕を頭上で組んだストリームライン姿勢のままキックだけ進む。姿勢が崩れたら止まる。', points:'耳を腕で挟む。お腹とお尻に力を入れる。目線は真下。', yt:'', img:''},
+ {id:'d_kick_vertical', name:'バーチカルキック', cat:'キック', desc:'深い場所で体を垂直に保ち、キックだけで浮く。手は水面か胸の前で組む。', points:'小さく速く蹴る。体はまっすぐ、膝は曲げすぎない。', yt:'', img:''},
+ {id:'d_pull_fist', name:'フィストスイム', cat:'プル', desc:'拳を握って泳ぎ、前腕で水を捉える感覚を養う。後半は手を開いて違いを感じる。', points:'肘を高く保つ（ハイエルボー）。前腕全体で水を押す。', yt:'', img:''},
+ {id:'d_scull_front', name:'フロントスカル', cat:'スカーリング', desc:'頭の前で両手を小さく8の字に動かし、水を捉え続ける感覚を作る。キックはプルブイか軽く。', points:'手の角度は約40度。動かす幅は肩幅より少し広く。', yt:'', img:''},
+ {id:'d_power_para', name:'パラシュートスイム', cat:'パワー', desc:'パラシュートや抵抗具を付けて泳ぎ、推進力とストロークの出力を高める。', points:'姿勢を崩さない範囲の抵抗で。ストローク数は増やしすぎない。', yt:'', img:''}
+]; }
+var db;
+try{ db = JSON.parse(localStorage.getItem(KEY) || 'null'); }catch(e){ db = null; }
+if(!db || !Array.isArray(db.drills)){ db = { drills: seed() }; save(); }
+function save(){ try{ localStorage.setItem(KEY, JSON.stringify(db)); }catch(e){ say('保存できませんでした（容量がいっぱいです）'); } }
+function esc(s){ return String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+function say(t){ var el = document.getElementById('toast'); el.textContent = t; el.classList.add('on'); setTimeout(function(){ el.classList.remove('on'); }, 1800); }
+var ui = { view:'list', cat:'全て', q:'', id:null };
+function byId(id){ return db.drills.find(function(d){ return d.id === id; }); }
+function ytSearch(d){ return 'https://www.youtube.com/results?search_query=' + encodeURIComponent(d.name + ' ドリル'); }
+function thumbHTML(d, big){ if(d.img) return '<img src="' + d.img + '" alt="">'; return esc(d.cat); }
+function render(){ var app = document.getElementById('app');
+  if(ui.view === 'detail') app.innerHTML = detailHTML(byId(ui.id));
+  else if(ui.view === 'form') app.innerHTML = formHTML(ui.id ? byId(ui.id) : null);
+  else app.innerHTML = listHTML();
+  bind(); window.scrollTo(0, 0); }
+function listHTML(){ var list = db.drills.filter(function(d){ return (ui.cat === '全て' || d.cat === ui.cat) && (!ui.q || (d.name + d.desc).indexOf(ui.q) >= 0); });
+  var h = '<h1>水泳ドリル</h1>'
+  + '<label class="f" for="fCat" style="margin-top:2px">カテゴリー</label><select id="fCat">' + ['全て'].concat(CATS).map(function(c){ return '<option value="' + esc(c) + '"' + (ui.cat === c ? ' selected' : '') + '>' + esc(c) + '</option>'; }).join('') + '</select>'
+  + '<label class="f" for="fQ">名前で探す</label><input type="text" id="fQ" placeholder="例：スカーリング" value="' + esc(ui.q) + '">'
+  + '<button type="button" class="cta" id="bAdd">ドリルを追加する</button>'
+  + '<p class="sub">' + list.length + '件のドリル（全' + db.drills.length + '件）</p>';
+  if(!list.length) h += '<div class="card"><p class="sub" style="margin:0">この条件のドリルはまだありません。「ドリルを追加する」から作れます。</p></div>';
+  h += list.map(function(d){ return '<button type="button" class="rowbtn" data-open="' + esc(d.id) + '"><span class="thb' + (d.img ? '' : ' none') + '">' + thumbHTML(d) + '</span><span class="rmain"><strong>' + esc(d.name) + '</strong><span class="d">' + esc(d.desc) + '</span><span class="d"><span class="chip">' + esc(d.cat) + '</span>' + (d.yt ? ' <span class="ytbadge">YouTube登録あり</span>' : '') + '</span></span></button>'; }).join('');
+  h += '<p class="sub">ドリル・YouTube・イラストの登録は、この端末の中に保存されます。</p>';
+  return h; }
+function detailHTML(d){ if(!d) return '<p class="sub">ドリルが見つかりません。</p>';
+  var h = '<div class="bar"><button type="button" class="ghost sm" id="bBack">← 一覧へ戻る</button></div><h1>' + esc(d.name) + '</h1>'
+  + '<p><span class="chip">' + esc(d.cat) + '</span></p>'
+  + (d.img ? '<img class="bigimg" src="' + d.img + '" alt="">' : '<div class="bigph">' + esc(d.cat) + '</div>')
+  + '<div class="card"><h2>やり方</h2><p style="margin:0;white-space:pre-wrap">' + esc(d.desc || '（まだ書かれていません）') + '</p></div>'
+  + (d.points ? '<div class="card"><h2>コーチングポイント</h2><p style="margin:0;white-space:pre-wrap">' + esc(d.points) + '</p></div>' : '')
+  + '<a class="ytbtn" target="_blank" rel="noopener" href="' + esc(d.yt || ytSearch(d)) + '"><span class="pl">▶</span>' + (d.yt ? '登録された動画を見る' : 'YouTubeで探す') + '</a>'
+  + '<details class="more"><summary>YouTube動画を登録する</summary><div class="inner">'
+  + (d.yt ? '<p class="sub" style="margin-top:0">いまの登録：' + esc(d.yt) + '</p>' : '<p class="sub" style="margin-top:0">まだ登録がありません。登録すると、上のボタンでその動画が開きます。</p>')
+  + '<p style="margin:0 0 6px"><button type="button" class="ghost sm" id="bUp">YouTubeにアップロードする</button></p>'
+  + '<label class="f" for="ytIn">YouTubeのリンク</label><input type="url" id="ytIn" placeholder="https://youtu.be/…" autocomplete="off" value="' + esc(d.yt || '') + '">'
+  + '<button type="button" class="ghost sm" id="bYtSave">登録する</button>' + (d.yt ? '<button type="button" class="ghost sm" id="bYtDel">登録を消す</button>' : '')
+  + '</div></details>'
+  + '<details class="more"><summary>イラストを登録する</summary><div class="inner">'
+  + (d.img ? '<p class="sub" style="margin-top:0">登録したイラストが、一覧の絵と上の絵に出ています。別の画像を選ぶと差し替わります。</p>' : '<p class="sub" style="margin-top:0">画像を選ぶと、このドリルの一覧の絵が差し替わります。</p>')
+  + '<label class="f" for="imgIn">画像（写真・イラスト）</label><input type="file" id="imgIn" accept="image/*">'
+  + (d.img ? '<button type="button" class="ghost sm" id="bImgDel">登録を消す</button>' : '')
+  + '</div></details>'
+  + '<button type="button" class="ghost" id="bEdit">このドリルを直す</button>'
+  + '<button type="button" class="ghost" id="bDel">このドリルを消す</button>';
+  return h; }
+function formHTML(d){ var isNew = !d; d = d || { name:'', cat: ui.cat !== '全て' ? ui.cat : '自由形', desc:'', points:'' };
+  return '<div class="bar"><button type="button" class="ghost sm" id="bCancel">← 戻る</button></div><h1>' + (isNew ? 'ドリルを追加' : 'ドリルを直す') + '</h1>'
+  + '<label class="f" for="eName">名前</label><input type="text" id="eName" value="' + esc(d.name) + '">'
+  + '<label class="f" for="eCat">カテゴリー</label><select id="eCat">' + CATS.map(function(c){ return '<option value="' + esc(c) + '"' + (d.cat === c ? ' selected' : '') + '>' + esc(c) + '</option>'; }).join('') + '</select>'
+  + '<label class="f" for="eDesc">やり方</label><textarea id="eDesc">' + esc(d.desc) + '</textarea>'
+  + '<label class="f" for="ePoints">コーチングポイント</label><textarea id="ePoints">' + esc(d.points) + '</textarea>'
+  + '<button type="button" class="cta" id="bSave">保存する</button>'; }
+function bind(){ var app = document.getElementById('app');
+  var fCat = document.getElementById('fCat'); if(fCat) fCat.addEventListener('change', function(){ ui.cat = fCat.value; render(); });
+  var fQ = document.getElementById('fQ'); if(fQ) fQ.addEventListener('input', function(){ ui.q = fQ.value; var pos = fQ.selectionStart; render(); var n = document.getElementById('fQ'); if(n){ n.focus(); n.setSelectionRange(pos, pos); } });
+  var bAdd = document.getElementById('bAdd'); if(bAdd) bAdd.addEventListener('click', function(){ ui.view = 'form'; ui.id = null; render(); });
+  app.querySelectorAll('[data-open]').forEach(function(b){ b.addEventListener('click', function(){ ui.view = 'detail'; ui.id = b.dataset.open; render(); }); });
+  var bBack = document.getElementById('bBack'); if(bBack) bBack.addEventListener('click', function(){ ui.view = 'list'; render(); });
+  var bCancel = document.getElementById('bCancel'); if(bCancel) bCancel.addEventListener('click', function(){ ui.view = ui.id ? 'detail' : 'list'; render(); });
+  var d = ui.id ? byId(ui.id) : null;
+  var bUp = document.getElementById('bUp'); if(bUp) bUp.addEventListener('click', function(){ window.open('https://www.youtube.com/upload', '_blank'); });
+  var bYtSave = document.getElementById('bYtSave'); if(bYtSave) bYtSave.addEventListener('click', function(){ var v = document.getElementById('ytIn').value.trim(); if(!v){ say('リンクを入れてください'); return; } d.yt = v; save(); say('YouTube動画を登録しました'); render(); });
+  var bYtDel = document.getElementById('bYtDel'); if(bYtDel) bYtDel.addEventListener('click', function(){ d.yt = ''; save(); say('YouTubeの登録を消しました'); render(); });
+  var imgIn = document.getElementById('imgIn'); if(imgIn) imgIn.addEventListener('change', function(){ var f = imgIn.files && imgIn.files[0]; if(!f) return;
+    var rd = new FileReader(); rd.onload = function(){ var img = new Image(); img.onload = function(){ try{ var max = 512; var w = img.naturalWidth || img.width, hg = img.naturalHeight || img.height; var sc = Math.min(1, max / Math.max(w, hg)); var cv = document.createElement('canvas'); cv.width = Math.max(1, Math.round(w * sc)); cv.height = Math.max(1, Math.round(hg * sc)); var cx = cv.getContext('2d'); cx.fillStyle = '#ffffff'; cx.fillRect(0, 0, cv.width, cv.height); cx.drawImage(img, 0, 0, cv.width, cv.height); d.img = cv.toDataURL(f.type === 'image/png' ? 'image/png' : 'image/jpeg', 0.82); save(); say('イラストを登録しました'); render(); }catch(e){ say('登録できませんでした'); } }; img.onerror = function(){ say('画像を読めませんでした'); }; img.src = rd.result; }; rd.readAsDataURL(f); });
+  var bImgDel = document.getElementById('bImgDel'); if(bImgDel) bImgDel.addEventListener('click', function(){ d.img = ''; save(); say('イラストの登録を消しました'); render(); });
+  var bEdit = document.getElementById('bEdit'); if(bEdit) bEdit.addEventListener('click', function(){ ui.view = 'form'; render(); });
+  var bDel = document.getElementById('bDel'); if(bDel) bDel.addEventListener('click', function(){ if(!window.confirm('このドリルを消しますか？')) return; db.drills = db.drills.filter(function(x){ return x.id !== d.id; }); save(); ui.view = 'list'; ui.id = null; say('ドリルを消しました'); render(); });
+  var bSave = document.getElementById('bSave'); if(bSave) bSave.addEventListener('click', function(){ var name = document.getElementById('eName').value.trim(); if(!name){ say('名前を入れてください'); return; }
+    var vals = { name: name, cat: document.getElementById('eCat').value, desc: document.getElementById('eDesc').value.trim(), points: document.getElementById('ePoints').value.trim() };
+    if(d){ d.name = vals.name; d.cat = vals.cat; d.desc = vals.desc; d.points = vals.points; ui.view = 'detail'; }
+    else { var nd = { id: 'd' + Date.now(), name: vals.name, cat: vals.cat, desc: vals.desc, points: vals.points, yt:'', img:'' }; db.drills.push(nd); ui.id = nd.id; ui.view = 'detail'; }
+    save(); say('保存しました'); render(); }); }
+render();
+</script></body></html>

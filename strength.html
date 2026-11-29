@@ -2860,6 +2860,8 @@ joinPing();
 
 /* 更新のお知らせ：新しい版になったら最初の画面に説明を出す。更新のたびに APP_NEWS の先頭へ1件足す */
 const APP_NEWS = [
+   { v:'20261129ad', date:'11月29日', items:[     '水泳ドリルアプリができました。設定の「水泳ドリルアプリを開く」から行けます',     'ドリルごとにYouTubeとイラストを登録できます'   ] },
+
    { v:'20261129ac', date:'11月29日', items:[     '種目にイラストを登録できるようになりました（コーチだけ）。種目の画面で「イラストを登録する」から画像を選ぶと、一覧の絵が差し替わります',     '登録はその端末の中だけです'   ] },
 
    { v:'20261129ab', date:'11月29日', items:[     '選手の「マイページ」ができました。「今日」の画面の上のボタンから開けます',     '体重・スキンフォールド・種目ごとの1RM・BIG3トータルの進み具合が、グラフで見られます'   ] },
@@ -3865,6 +3867,8 @@ const _exThumbBase = exThumb; exThumb = function(e){ if(e && db.exImgs && db.exI
 document.addEventListener('change', ev => { const inp = ev.target && ev.target.closest ? ev.target.closest('[data-eximg-file]') : null; if(!inp) return; const exId = inp.dataset.eximgFile; const f = inp.files && inp.files[0]; if(!f || !exId) return;
   const rd = new FileReader(); rd.onload = () => { const img = new Image(); img.onload = () => { try{ const max = 512; const w = img.naturalWidth || img.width, hg = img.naturalHeight || img.height; const sc = Math.min(1, max / Math.max(w, hg)); const cv = document.createElement('canvas'); cv.width = Math.max(1, Math.round(w * sc)); cv.height = Math.max(1, Math.round(hg * sc)); const cx = cv.getContext('2d'); cx.fillStyle = '#ffffff'; cx.fillRect(0, 0, cv.width, cv.height); cx.drawImage(img, 0, 0, cv.width, cv.height); const url = cv.toDataURL(f.type === 'image/png' ? 'image/png' : 'image/jpeg', 0.82); db.exImgs = db.exImgs || {}; db.exImgs[exId] = url; save(); say('イラストを登録しました'); render(false); }catch(err){ say('登録できませんでした'); } }; img.onerror = () => say('画像を読めませんでした'); img.src = rd.result; }; rd.readAsDataURL(f); });
 document.addEventListener('click', ev => { const b = ev.target && ev.target.closest ? ev.target.closest('[data-eximg-del]') : null; if(!b) return; if(db.exImgs) delete db.exImgs[b.dataset.eximgDel]; save(); say('イラストの登録を消しました'); render(false); });
+/* 設定に水泳ドリルアプリへのリンクを置く（2026-11-29） */
+const _setDrill = VIEWS.settings; VIEWS.settings = (p) => { const v = _setDrill(p); const link = '<a class="ghost" href="https://sskyou1971chukyo-web.github.io/swimiq/drills.html" style="display:block;text-align:center;text-decoration:none;margin-bottom:12px">水泳ドリルアプリを開く</a>'; if(v.html.indexOf('水泳ドリルアプリを開く') < 0) v.html = link + v.html; return v; };
 </script>
 <script>
 /* ネット版／ファイル版の目印（GitHub Pagesで開いたら「ネット版」） */

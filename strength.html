@@ -2859,6 +2859,8 @@ joinPing();
 
 /* 更新のお知らせ：新しい版になったら最初の画面に説明を出す。更新のたびに APP_NEWS の先頭へ1件足す */
 const APP_NEWS = [
+   { v:'20261129q', date:'11月29日', items:[     '動画の登録はコーチだけができるようにしました。選手の画面には登録の欄は出ません'   ] },
+
    { v:'20261129p', date:'11月29日', items:[     '種目の画面でYouTube動画を登録できるようにしました。登録すると「YouTubeで動画を見る」ボタンで、その動画が開きます'   ] },
 
    { v:'20261129o', date:'11月29日', items:[     '動画画面の表示の崩れを直しました'   ] },
@@ -3604,7 +3606,7 @@ kcYtBtn = function(name, id){
   } else {
     h = _kcYtBtnOrig(name, id);
   }
-  if(e){
+  if(e && isCoach()){
     _ytSeq++;
     h += '<details class="more"><summary>YouTube動画を登録する</summary><div class="inner">'
       + (link ? '<p class="sub" style="margin-top:0">いまの登録：' + esc(link) + '</p>' : '<p class="sub" style="margin-top:0">まだ登録がありません。登録すると、上のボタンでその動画が開きます。</p>')
@@ -3618,6 +3620,7 @@ kcYtBtn = function(name, id){
 document.addEventListener('click', (ev) => {
   const sv = ev.target.closest('[data-ytsave]');
   if(sv){
+    if(!isCoach()) return;
     const inp = document.getElementById(sv.dataset.ytin);
     const yid = ytId(inp ? inp.value : '');
     if(!yid){ alert('YouTubeのリンクを確認してください'); return; }
@@ -3628,6 +3631,7 @@ document.addEventListener('click', (ev) => {
   }
   const dl = ev.target.closest('[data-ytdel]');
   if(dl){
+    if(!isCoach()) return;
     if(!confirm('この種目の動画の登録を消しますか？')) return;
     db.ytLinks = db.ytLinks || {};
     delete db.ytLinks[dl.dataset.ytdel];
@@ -3637,7 +3641,7 @@ document.addEventListener('click', (ev) => {
 /* 動画（YouTube）の登録と再生（2026-11-29） */
 let vidPlay = null;
 function ytId(u){ if(!u) return ''; u = String(u).trim(); const m = u.match(/(?:youtube\.com\/(?:watch\?v=|shorts\/|live\/|embed\/)|youtu\.be\/)([A-Za-z0-9_-]{6,})/); if(m) return m[1]; if(/^[A-Za-z0-9_-]{11}$/.test(u)) return u; return ''; }
-function vidAdd(){ const url = (document.getElementById('vidUrl') || {}).value || ''; const yid = ytId(url); if(!yid){ alert('YouTubeのリンクを確認してください'); return; } const title = ((document.getElementById('vidTitle') || {}).value || '').trim() || '無題'; const date = (document.getElementById('vidDate') || {}).value || today(); const exId = (document.getElementById('vidEx') || {}).value || ''; db.videos = db.videos || []; db.videos.push({ id: 'v' + Date.now(), date: date, title: title, yid: yid, exId: exId, ts: Date.now(), by: db.me || '' }); save(); vidPlay = yid; render(); window.scrollTo(0, 0); }
+function vidAdd(){ if(!isCoach()){ alert('動画の登録はコーチだけができます'); return; } const url = (document.getElementById('vidUrl') || {}).value || ''; const yid = ytId(url); if(!yid){ alert('YouTubeのリンクを確認してください'); return; } const title = ((document.getElementById('vidTitle') || {}).value || '').trim() || '無題'; const date = (document.getElementById('vidDate') || {}).value || today(); const exId = (document.getElementById('vidEx') || {}).value || ''; db.videos = db.videos || []; db.videos.push({ id: 'v' + Date.now(), date: date, title: title, yid: yid, exId: exId, ts: Date.now(), by: db.me || '' }); save(); vidPlay = yid; render(); window.scrollTo(0, 0); }
 function vidPlaySet(yid){ vidPlay = yid; render(); window.scrollTo(0, 0); }
 function vidDel(id){ if(!confirm('この動画の登録を消しますか？（YouTube上の動画は消えません）')) return; db.videos = (db.videos || []).filter(v => v.id !== id); save(); render(true); }
 VIEWS.videos = function(){
@@ -3645,7 +3649,7 @@ VIEWS.videos = function(){
   const list = db.videos.slice().sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')) || (b.ts - a.ts));
   let h = '';
   if(vidPlay) h += '<div style="position:relative;padding-top:56.25%;border-radius:12px;overflow:hidden;background:#000;margin-bottom:12px"><iframe src="https://www.youtube-nocookie.com/embed/' + vidPlay + '" style="position:absolute;left:0;top:0;width:100%;height:100%;border:0" allow="accelerometer; autoplay; encrypted-media; picture-in-picture" allowfullscreen title="YouTube動画"></iframe></div>';
-  h += '<section class="card"><h2 style="margin-top:0">動画を登録する</h2>'
+  if(isCoach()) h += '<section class="card"><h2 style="margin-top:0">動画を登録する</h2>'
     + '<p class="sub" style="margin-top:0">YouTubeアプリで動画をアップロードして、そのリンクをここに貼ると、このアプリの中で見られます。</p>'
     + '<p><button type="button" class="ghost" onclick="window.open(\'https://www.youtube.com/upload\',\'_blank\')">YouTubeにアップロードする</button></p>'
     + '<div class="vidfld"><span>YouTubeのリンク</span><input id="vidUrl" type="url" placeholder="https://youtu.be/…" autocomplete="off"></div>'

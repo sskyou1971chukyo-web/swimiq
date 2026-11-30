@@ -931,7 +931,7 @@ const _closeSheet = closeSheet; closeSheet = function(){ if(csh) closeCoachSheet
 async function fetchAll(manual){ if(!syncUrl()){ say('送り先のURLが設定にありません'); return; } if(!db.coachKey){ say('設定で、コーチの合言葉を入れてください'); return; }
   if(manual) say('取り込んでいます');
   try{ const r = await fetch(syncUrl()+'?action=all&key='+encodeURIComponent(db.coachKey)); const j = await r.json(); if(!j.ok) throw new Error(j.error||'失敗');
-    db.team = {rows:j.rows||[], at:new Date().toISOString()}; db.names = db.names||[]; db.team.rows.forEach(x=>{ const n = String(x['選手']||'').trim(); if(n && String(x['種類'])!=='メニュー' && !db.names.includes(n)) db.names.push(n); }); save(); if(manual) say(db.team.rows.length+'行を取り込みました'); if(manual || !busyTyping()){ const y = ($('#pkList')||{}).scrollTop||0; render(false); const l = $('#pkList'); if(l) l.scrollTop = y; } }
+    db.team = {rows:j.rows||[], at:new Date().toISOString()}; db.names = db.names||[]; db.team.rows.forEach(x=>{ const n = String(x['選手']||'').trim(); if(n && !n.startsWith('__') && String(x['種類'])!=='メニュー' && !db.names.includes(n)) db.names.push(n); }); save(); if(manual) say(db.team.rows.length+'行を取り込みました'); if(manual || !busyTyping()){ const y = ($('#pkList')||{}).scrollTop||0; render(false); const l = $('#pkList'); if(l) l.scrollTop = y; } }
   catch(e){ const m = String(e.message||e); say(/合言葉/.test(m) ? 'コーチの合言葉が違います。設定のコーチの合言葉を、Code.gs の COACH_KEY と同じにしてください' : /Failed to fetch|NetworkError|Load failed/.test(m) ? '取り込めませんでした。通信できません' : '取り込めませんでした。'+m); } }
 function teamRows(){ return ((db.team||{}).rows||[]).filter(x=>String(x['種類'])!=='メニュー' && String(x['種類'])!=='登録' && String(x['種類'])!=='コーチ許可' && String(x['種類'])!=='コーチ希望' && String(x['種類'])!=='無効' && String(x['種類'])!=='訂正' && String(x['選手']||'').trim()!=='__coaches__').map(x => applyCorr(fixRow(x))); }
 /* スプレッドシートが日付に変えてしまった「セットの内容」を元に戻す。まず一緒に送った元の記録（JSON）から、無ければ日付の数字から */
@@ -1088,7 +1088,7 @@ const PRESET_UX = [
 (function(){ db.uxHidden = db.uxHidden||[]; const L = uexAll(); let n = 0; PRESET_UX.forEach(p=>{ if(db.uxHidden.includes(p.id) || (db.uxGone||[]).includes(p.id) || L.some(x=>x.id===p.id)) return; L.push(Object.assign({date:today()}, p)); n++; }); if(n){ save(); uexApply(); } })();
 
 /* ============ 100人でも選びやすい選手の選び方と、名前の整理（2026-10-23） ============ */
-function allNames(){ const gone = db.namesGone||[]; const s = new Set((db.names||[]).filter(n=>!gone.includes(n))); ((db.team||{}).rows||[]).forEach(x=>{ const n = String(x['選手']||'').trim(); if(n) s.add(n); }); return [...s]; }
+function allNames(){ const gone = db.namesGone||[]; const s = new Set((db.names||[]).filter(n=>!gone.includes(n) && !String(n).startsWith('__'))); ((db.team||{}).rows||[]).forEach(x=>{ const n = String(x['選手']||'').trim(); if(n && !n.startsWith('__')) s.add(n); }); return [...s]; }
 function lastSeen(){ const m = {}; teamRows().forEach(x=>{ const n = String(x['選手']||'').trim(), k = rowDate(x); if(n && k && (!m[n] || k>m[n])) m[n] = k; }); return m; }
 function sortedNames(){ const ls = lastSeen(); return allNames().sort((a,b)=>{ const x = ls[a]||'', y = ls[b]||''; return x<y?1:x>y?-1:a.localeCompare(b,'ja'); }); }
 function normName(n){ return String(n).replace(/[\s　]/g,''); }
@@ -1193,7 +1193,7 @@ function mergeIn(r){ if(!r) return false; const before = sigOf(Object.assign({},
   Object.keys(r.days||{}).forEach(k=>{ const a = db.days[k], b = r.days[k]; if(!a){ db.days[k] = b; return; } const ma = a.mt||0, mb = b.mt||0; if(mb>ma || (mb===ma && sigOf(a)!==sigOf(b) && better(b,a))) db.days[k] = b; });
   const byKey = (f, key)=>{ const m = {}; (db[f]||[]).forEach(x=>{ m[x[key]] = x; }); (r[f]||[]).forEach(x=>{ const a = m[x[key]]; if(!a || (x.mt||0) > (a.mt||0)) m[x[key]] = x; }); db[f] = Object.values(m); };
   byKey('bw','date'); db.bw.sort((a,b)=>a.date<b.date?-1:1);
-  db.uxGone = union(db.uxGone, r.uxGone); db.uxHidden = union(db.uxHidden, r.uxHidden); db.names = union(db.names, r.names); const gone0 = (db.namesGone||[]).slice(); db.namesGone = union(db.namesGone, r.namesGone); const newGone = db.namesGone.filter(n=>!gone0.includes(n)); if(newGone.length && db.team && db.team.rows){ db.team.rows = db.team.rows.filter(x=>!newGone.includes(String(x['選手']||'').trim())); const d0 = draft(); d0.to = (d0.to||[]).filter(n=>!newGone.includes(n)); }
+  db.uxGone = union(db.uxGone, r.uxGone); db.uxHidden = union(db.uxHidden, r.uxHidden); db.names = union(db.names, r.names).filter(n=>!String(n).startsWith('__')); const gone0 = (db.namesGone||[]).slice(); db.namesGone = union(db.namesGone, r.namesGone); const newGone = db.namesGone.filter(n=>!gone0.includes(n)); if(newGone.length && db.team && db.team.rows){ db.team.rows = db.team.rows.filter(x=>!newGone.includes(String(x['選手']||'').trim())); const d0 = draft(); d0.to = (d0.to||[]).filter(n=>!newGone.includes(n)); }
   byKey('userEx','id'); db.userEx = db.userEx.filter(x=>!db.uxGone.includes(x.id));
   const ts = {}; (db.tests||[]).concat(r.tests||[]).forEach(t=>{ ts[sigOf(t)] = t; }); db.tests = Object.values(ts).sort((a,b)=>a.date<b.date?-1:1);
   byKey('sentMenus','mid');
@@ -2860,6 +2860,10 @@ joinPing();
 
 /* 更新のお知らせ：新しい版になったら最初の画面に説明を出す。更新のたびに APP_NEWS の先頭へ1件足す */
 const APP_NEWS = [
+   { v:'20261130b', date:'11月30日', items:[     '種目の説明（協働筋・安定筋・関節の動きなど）を、コーチが直したり追記したりできるようになりました',     '追記した内容は、全員の画面に出ます'   ] },
+
+   { v:'20261130a', date:'11月30日', items:[     '選手を選ぶ欄に、コーチ管理用の名前が出ていたのを直しました'   ] },
+
    { v:'20261129ad', date:'11月29日', items:[     '水泳ドリルアプリができました。設定の「水泳ドリルアプリを開く」から行けます',     'ドリルごとにYouTubeとイラストを登録できます'   ] },
 
    { v:'20261129ac', date:'11月29日', items:[     '種目にイラストを登録できるようになりました（コーチだけ）。種目の画面で「イラストを登録する」から画像を選ぶと、一覧の絵が差し替わります',     '登録はその端末の中だけです'   ] },
@@ -3065,7 +3069,7 @@ const _todayNext = VIEWS.today; VIEWS.today = ()=>{ const v = _todayNext(); cons
 /* ============ コーチ：ハブ＋送ったメニュー一覧・比較・カレンダー・提案 ============ */
 ROOTS.push('sent', 'cmp', 'acal', 'prop');
 function exByName(nm){ const t = String(nm || '').trim(); if(!t) return null; return EX.find(e=>e.name === t || shortName(e) === t) || null; }
-function teamNames(){ const by = teamByName(); const s = new Set([...Object.keys(by), ...(db.names || [])]); return [...s].sort(); }
+function teamNames(){ const by = teamByName(); const s = new Set([...Object.keys(by), ...(db.names || [])]); return [...s].filter(n => !String(n).startsWith('__')).sort(); }
 function teamGateHTML(){ return '<div class="note warn">まだ選手の記録を取り込んでいません。<br><button type="button" class="cta" id="tgFetch" style="margin-top:8px">最新の記録を取り込む</button></div>'; }
 function bindTeamGate(){ const b = $('#tgFetch'); if(b) b.addEventListener('click', ()=>fetchAll(true)); }
 function rmHist(name, exName){ return ((teamByName()[name]) || []).filter(x=>String(x['種類']) === '記録' && String(x['種目']) === exName && Number(x['推定1RM']) > 0).map(x=>({ k:rowDate(x), v:Number(x['推定1RM']) })).sort((a,b)=>a.k < b.k ? -1 : 1); }
@@ -3869,6 +3873,54 @@ document.addEventListener('change', ev => { const inp = ev.target && ev.target.c
 document.addEventListener('click', ev => { const b = ev.target && ev.target.closest ? ev.target.closest('[data-eximg-del]') : null; if(!b) return; if(db.exImgs) delete db.exImgs[b.dataset.eximgDel]; save(); say('イラストの登録を消しました'); render(false); });
 /* 設定に水泳ドリルアプリへのリンクを置く（2026-11-29） */
 const _setDrill = VIEWS.settings; VIEWS.settings = (p) => { const v = _setDrill(p); const link = '<a class="ghost" href="https://sskyou1971chukyo-web.github.io/swimiq/drills.html" style="display:block;text-align:center;text-decoration:none;margin-bottom:12px">水泳ドリルアプリを開く</a>'; if(v.html.indexOf('水泳ドリルアプリを開く') < 0) v.html = link + v.html; return v; };
+
+/* 内部用の名前（__coaches__ など）を選手名から取り除く（2026-11-30） */
+try{ if(db && Array.isArray(db.names) && db.names.some(n => String(n).startsWith('__'))){ db.names = db.names.filter(n => !String(n).startsWith('__')); save(); } }catch(e){}
+
+/* ============ 種目の説明（カードのない種目）を、コーチだけが直せる・追記できる（2026-11-30） ============
+   保存は共有の仕組み（種類「種目説明」の行）で全端末へ行き渡る。選手の画面では編集ボタンは出ない。
+   直した欄は元の説明より優先して出す。「元に戻す」で追記を消せる。 */
+function extractExInfo(){ const rows = ((db.team || {}).rows) || []; const map = {}; rows.forEach(x=>{ if(String(x['種類'] || '') !== '種目説明') return; try{ const o = JSON.parse(String(x['セットの内容'] || '')); if(o && o.key) map[o.key] = o.off ? null : String(o.text || ''); }catch(e){} }); db.exInfoMap = map; }
+async function postExInfo(exId, sec, text){ if(!syncUrl()) return; const key = exId + '|' + sec; try{ await fetch(syncUrl(), { method: 'POST', body: JSON.stringify({ name: '__exinfo__', items: [{ uid: 'E|' + key, kind: '種目説明', date: today(), sets: JSON.stringify(text == null ? { key, off: true } : { key, exId, sec, text }) }] }) }); }catch(e){} }
+function setExInfo(exId, sec, text){ db.exInfoMap = db.exInfoMap || {}; db.exInfoMap[exId + '|' + sec] = text; save(); postExInfo(exId, sec, text); kcOpen[sec] = true; render(false); say(text == null ? '追記を消して、元の説明に戻しました' : '保存しました'); }
+function exInfoOv(exId, sec){ if(db.exInfoMap === undefined){ if(db.team && (db.team.rows || []).length) extractExInfo(); else db.exInfoMap = {}; } const v = (db.exInfoMap || {})[exId + '|' + sec]; return v == null ? null : String(v); }
+const _teamRowsXI = teamRows; teamRows = function(){ return _teamRowsXI().filter(x=>String(x['種類']) !== '種目説明'); };
+const _fetchAllXI = fetchAll; fetchAll = async function(manual){ await _fetchAllXI(manual); extractExInfo(); };
+kcSectionsEx = function(e){ const nr = '<p class="sub" style="margin:0">この種目の資料には、この項目がまだありません。</p>'; const sp = t=>String(t||'').split(/[・、]/).map(x=>x.trim()).filter(Boolean);
+  const lines = t=>String(t||'').split(/\n/).map(x=>x.trim()).filter(Boolean);
+  const coach = isCoach();
+  const blk = (sec, n, t, body, empty)=>{ let b = body; if(coach) b += '<div style="margin-top:8px"><button type="button" class="ghost sm" data-kedit="'+sec+'" data-kexid="'+e.id+'">'+(empty?'この欄に追記する':'この欄を直す')+'</button></div>'; return kcBlk(sec, n, t, b, empty); };
+  const ovFm = exInfoOv(e.id,'fm'), ovMs = exInfoOv(e.id,'ms'), ovTip = exInfoOv(e.id,'tip'), ovAg = exInfoOv(e.id,'ag'), ovSy = exInfoOv(e.id,'sy'), ovSt = exInfoOv(e.id,'st'), ovJt = exInfoOv(e.id,'jt'), ovPl = exInfoOv(e.id,'pl'), ovSw = exInfoOv(e.id,'swim'), ovMe = exInfoOv(e.id,'merit');
+  const dm = e.demerit||[], mr = e.merit||[];
+  return blk('fm',1,'正しいフォーム', ovFm != null ? '<p style="margin:0;white-space:pre-wrap">'+esc(ovFm)+'</p>' : (e.why ? '<p style="margin:0;white-space:pre-wrap">'+esc(e.why)+'</p>' : nr), ovFm == null && !e.why)+
+   blk('ms',2,'よくあるミスと直し方', ovMs != null ? '<ul class="kc-ms">'+lines(ovMs).map(x=>'<li><span class="x">'+esc(x)+'</span></li>').join('')+'</ul>' : (dm.length ? '<p class="sub" style="margin:0 0 6px">この種目の資料には「ミスと直し方」の形の記述がないため、注意することを載せています。</p><ul class="kc-ms">'+dm.map(x=>'<li><span class="x">'+esc(x)+'</span></li>').join('')+'</ul>' : nr), ovMs == null && !dm.length)+
+   blk('tip','','黄金のコツ', ovTip != null ? '<p style="margin:0">'+esc(ovTip)+'</p>' : (e.cue ? '<p style="margin:0">'+esc(e.cue)+'</p>' : nr), ovTip == null && !e.cue)+
+   blk('ag',3,'主動筋（アゴニスト）', ovAg != null ? kcLi(lines(ovAg)) : (e.muscles ? kcLi(sp(e.muscles)) : nr), ovAg == null && !e.muscles)+
+   blk('sy',4,'協働筋（シナジスト）', ovSy != null ? kcLi(lines(ovSy)) : nr, ovSy == null)+
+   blk('st',5,'安定筋（スタビライザー）', ovSt != null ? kcLi(lines(ovSt)) : nr, ovSt == null)+
+   blk('jt',6,'関節の動き', ovJt != null ? kcLi(lines(ovJt)) : nr, ovJt == null)+
+   blk('pl',7,'運動面と軸', ovPl != null ? '<p style="margin:0">'+esc(ovPl)+'</p>' : nr, ovPl == null)+
+   ((e.swim || ovSw != null) ? blk('swim','','水泳との関連','<p style="margin:0">'+esc(ovSw != null ? ovSw : e.swim)+'</p>', false) : '')+
+   ((mr.length || ovMe != null) ? blk('merit','','良いところ', ovMe != null ? '<ul>'+lines(ovMe).map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul>' : '<ul>'+mr.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul>', false) : ''); };
+function kcExInfoDefault(e, sec){ const sp = t=>String(t||'').split(/[・、]/).map(x=>x.trim()).filter(Boolean);
+  if(sec==='fm') return e.why || ''; if(sec==='ms') return (e.demerit || []).join('\n'); if(sec==='tip') return e.cue || '';
+  if(sec==='ag') return sp(e.muscles).join('\n'); if(sec==='swim') return e.swim || ''; if(sec==='merit') return (e.merit || []).join('\n'); return ''; }
+const _kcBindSecsXI = kcBindSecs;
+kcBindSecs = function(){ _kcBindSecsXI();
+  document.querySelectorAll('[data-kedit]').forEach(b=>b.addEventListener('click', ()=>{ const sec = b.dataset.kedit; const e = EXMAP[b.dataset.kexid]; if(!e) return;
+    const det = b.closest('details.kc-dt'); const bb = det && det.querySelector('.kc-bb'); if(!bb) return; det.open = true; kcOpen[sec] = true;
+    const ov = exInfoOv(e.id, sec); const cur = ov != null ? ov : kcExInfoDefault(e, sec);
+    const listSecs = ['ms','ag','sy','st','jt','merit'];
+    bb.innerHTML = '<label class="f" for="kcEditTa">'+(listSecs.includes(sec) ? '1行に1つずつ書いてください' : '文章で書いてください')+'</label>'+
+      '<textarea id="kcEditTa" class="txt" rows="6" style="width:100%">'+esc(cur)+'</textarea>'+
+      '<div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap"><button type="button" class="ghost sm" id="kcEditSave">保存する</button><button type="button" class="ghost sm" id="kcEditCancel">やめる</button>'+
+      (ov != null ? '<button type="button" class="ghost sm" id="kcEditReset">追記を消して元に戻す</button>' : '')+'</div>';
+    const ta = bb.querySelector('#kcEditTa'); if(ta) ta.focus();
+    bb.querySelector('#kcEditSave').addEventListener('click', ()=>{ const v = ta.value.trim(); if(!v){ say('何も書かれていません'); return; } setExInfo(e.id, sec, v); });
+    bb.querySelector('#kcEditCancel').addEventListener('click', ()=>render(false));
+    const rs = bb.querySelector('#kcEditReset'); if(rs) rs.addEventListener('click', ()=>setExInfo(e.id, sec, null));
+  })); };
+
 </script>
 <script>
 /* ネット版／ファイル版の目印（GitHub Pagesで開いたら「ネット版」） */

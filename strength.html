@@ -2860,6 +2860,7 @@ joinPing();
 
 /* 更新のお知らせ：新しい版になったら最初の画面に説明を出す。更新のたびに APP_NEWS の先頭へ1件足す */
 const APP_NEWS = [
+   { v:'20261201b', date:'12月1日', items:[     'YouTubeのリンクと画像を、貼り付けるだけで登録できるようにしました（コーチのみ）',     'イラストは、コピーした画像を種目の画面で貼り付けると、そのまま登録されます'   ] },
    { v:'20261201a', date:'12月1日', items:[     'YouTube動画とイラストを、まとめて簡単に登録できるようにしました（コーチのみ・設定の画面から）',     'YouTubeは種目名とリンクをまとめて貼るだけ、イラストは複数の画像を一度に選ぶだけです',     '種目の画面でYouTubeのリンクを貼ると、そのまま登録されるようにしました'   ] },
    { v:'20261130e', date:'12月1日', items:[     '種目の説明を、まとめて貼り付けて一度に登録できるようにしました（コーチのみ）',     '欄ごとに貼り直す必要はありません'   ] },
 
@@ -4081,6 +4082,36 @@ document.addEventListener('change', ev => { const inp = ev.target && ev.target.c
 function ytTryAutoSave(inp){ if(!inp || !isCoach()) return false; const yid = ytId(inp.value || ''); if(!yid) return false;
   const btn = document.querySelector('[data-ytsave][data-ytin="' + inp.id + '"]'); if(!btn) return false; btn.click(); return true; }
 document.addEventListener('paste', ev => { const t = ev.target; if(!t || !/^ytIn/.test(t.id || '')) return; setTimeout(() => ytTryAutoSave(t), 0); });
+
+/* ============ リンクと画像は「貼るだけ」で登録する（コーチのみ、2026-12-01） ============
+   直前の自動登録は、貼り付け直後に input の値を読む作りで、端末によっては値が入る前に
+   読みにいって空振りしていた。ここでは貼り付けイベントが持っている中身（clipboardData）を
+   直接読み、ボタン探しにも頼らず、その場で保存まで済ませる。
+   イラストは貼る受け口自体がなかったので、貼り付け欄を足し、画像を貼ったら登録する。 */
+function ytSaveFromInput(inp){ if(!inp || !isCoach()) return false;
+  const btn = document.querySelector('[data-ytsave][data-ytin="' + inp.id + '"]'); const exId = btn && btn.dataset ? btn.dataset.ytsave : '';
+  const yid = ytId(inp.value || ''); if(!exId || !yid) return false;
+  db.ytLinks = db.ytLinks || {}; db.ytLinks[exId] = 'https://www.youtube.com/watch?v=' + yid; save(); say('動画を登録しました'); render(true); return true; }
+let ytInTimer = null;
+document.addEventListener('input', ev => { const t = ev.target; if(!t || !/^ytIn/.test(t.id || '')) return; const v = t.value;
+  clearTimeout(ytInTimer); ytInTimer = setTimeout(() => { if(t.isConnected && t.value === v) ytSaveFromInput(t); }, 800); });
+function exImgPasteExId(t){ if(t && t.closest){ const zone = t.closest('[data-eximg-zone]'); if(zone) return zone.dataset.eximgZone;
+    const det = t.closest('details'); const fi = det && det.querySelector('[data-eximg-file]'); if(fi) return fi.dataset.eximgFile; }
+  const zones = document.querySelectorAll('[data-eximg-zone]');
+  if(zones.length === 1 && t && t.tagName !== 'INPUT' && t.tagName !== 'TEXTAREA') return zones[0].dataset.eximgZone;
+  return null; }
+function exImgPasteSave(exId, file){ ezImgFileToUrl(file, url => { if(!url){ say('画像を読めませんでした'); return; }
+  db.exImgs = db.exImgs || {}; db.exImgs[exId] = url; save(); say('イラストを登録しました'); render(false); }); }
+document.addEventListener('paste', ev => { const cd = ev.clipboardData; if(!cd) return; const t = ev.target;
+  let imgFile = null;
+  if(cd.files && cd.files.length){ for(const f of cd.files){ if(/^image\//.test(f.type || '')){ imgFile = f; break; } } }
+  if(!imgFile && cd.items){ for(const it of cd.items){ if(it.kind === 'file' && /^image\//.test(it.type || '')){ imgFile = it.getAsFile(); if(imgFile) break; } } }
+  if(imgFile && isCoach()){ const exId = exImgPasteExId(t); if(exId){ ev.preventDefault(); exImgPasteSave(exId, imgFile); return; } }
+  if(t && /^ytIn/.test(t.id || '')){ let txt = ''; try{ txt = cd.getData('text/plain') || cd.getData('text'); }catch(e){}
+    if(txt && ytId(txt)){ ev.preventDefault(); t.value = txt.trim(); ytSaveFromInput(t); } } });
+const _exImgRegHTML2 = exImgRegHTML; exImgRegHTML = function(e){ let h = _exImgRegHTML2(e);
+  if(e && isCoach()){ h += '<div class="vidfld"><span>画像の貼り付け</span><div tabindex="0" class="txt" style="min-height:44px" data-eximg-zone="' + esc(e.id) + '">コピーした画像は、ここをタップして貼り付けると登録されます</div></div>'; }
+  return h; };
 
 /* ============ ジャンプ系（プライオ）の種目は、推定1RMを出さない（2026-11-30） ============
    体重と回数からの換算は、ジャンプの物差しにはならない。自己ベスト表示・入力画面・結果・共有される記録の推定1RMから外す。

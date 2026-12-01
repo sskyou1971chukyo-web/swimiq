@@ -2860,6 +2860,12 @@ joinPing();
 
 /* 更新のお知らせ：新しい版になったら最初の画面に説明を出す。更新のたびに APP_NEWS の先頭へ1件足す */
 const APP_NEWS = [
+   { v:'20261130e', date:'12月1日', items:[     '種目の説明を、まとめて貼り付けて一度に登録できるようにしました（コーチのみ）',     '欄ごとに貼り直す必要はありません'   ] },
+
+   { v:'20261130d', date:'11月30日', items:[     'コーチが追記した説明で、改行がそのまま出るようにしました'   ] },
+
+   { v:'20261130c', date:'11月30日', items:[     'ジャンプ系の種目（ボックスジャンプなど）では、推定1RMと自己ベストを出さないようにしました'   ] },
+
    { v:'20261130b', date:'11月30日', items:[     '種目の説明（協働筋・安定筋・関節の動きなど）を、コーチが直したり追記したりできるようになりました',     '追記した内容は、全員の画面に出ます'   ] },
 
    { v:'20261130a', date:'11月30日', items:[     '選手を選ぶ欄に、コーチ管理用の名前が出ていたのを直しました'   ] },
@@ -3894,13 +3900,13 @@ kcSectionsEx = function(e){ const nr = '<p class="sub" style="margin:0">この�
   const dm = e.demerit||[], mr = e.merit||[];
   return blk('fm',1,'正しいフォーム', ovFm != null ? '<p style="margin:0;white-space:pre-wrap">'+esc(ovFm)+'</p>' : (e.why ? '<p style="margin:0;white-space:pre-wrap">'+esc(e.why)+'</p>' : nr), ovFm == null && !e.why)+
    blk('ms',2,'よくあるミスと直し方', ovMs != null ? '<ul class="kc-ms">'+lines(ovMs).map(x=>'<li><span class="x">'+esc(x)+'</span></li>').join('')+'</ul>' : (dm.length ? '<p class="sub" style="margin:0 0 6px">この種目の資料には「ミスと直し方」の形の記述がないため、注意することを載せています。</p><ul class="kc-ms">'+dm.map(x=>'<li><span class="x">'+esc(x)+'</span></li>').join('')+'</ul>' : nr), ovMs == null && !dm.length)+
-   blk('tip','','黄金のコツ', ovTip != null ? '<p style="margin:0">'+esc(ovTip)+'</p>' : (e.cue ? '<p style="margin:0">'+esc(e.cue)+'</p>' : nr), ovTip == null && !e.cue)+
+   blk('tip','','黄金のコツ', ovTip != null ? '<p style="margin:0;white-space:pre-wrap">'+esc(ovTip)+'</p>' : (e.cue ? '<p style="margin:0">'+esc(e.cue)+'</p>' : nr), ovTip == null && !e.cue)+
    blk('ag',3,'主動筋（アゴニスト）', ovAg != null ? kcLi(lines(ovAg)) : (e.muscles ? kcLi(sp(e.muscles)) : nr), ovAg == null && !e.muscles)+
    blk('sy',4,'協働筋（シナジスト）', ovSy != null ? kcLi(lines(ovSy)) : nr, ovSy == null)+
    blk('st',5,'安定筋（スタビライザー）', ovSt != null ? kcLi(lines(ovSt)) : nr, ovSt == null)+
    blk('jt',6,'関節の動き', ovJt != null ? kcLi(lines(ovJt)) : nr, ovJt == null)+
-   blk('pl',7,'運動面と軸', ovPl != null ? '<p style="margin:0">'+esc(ovPl)+'</p>' : nr, ovPl == null)+
-   ((e.swim || ovSw != null) ? blk('swim','','水泳との関連','<p style="margin:0">'+esc(ovSw != null ? ovSw : e.swim)+'</p>', false) : '')+
+   blk('pl',7,'運動面と軸', ovPl != null ? '<p style="margin:0;white-space:pre-wrap">'+esc(ovPl)+'</p>' : nr, ovPl == null)+
+   ((e.swim || ovSw != null) ? blk('swim','','水泳との関連','<p style="margin:0;white-space:pre-wrap">'+esc(ovSw != null ? ovSw : e.swim)+'</p>', false) : '')+
    ((mr.length || ovMe != null) ? blk('merit','','良いところ', ovMe != null ? '<ul>'+lines(ovMe).map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul>' : '<ul>'+mr.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul>', false) : ''); };
 function kcExInfoDefault(e, sec){ const sp = t=>String(t||'').split(/[・、]/).map(x=>x.trim()).filter(Boolean);
   if(sec==='fm') return e.why || ''; if(sec==='ms') return (e.demerit || []).join('\n'); if(sec==='tip') return e.cue || '';
@@ -3920,6 +3926,97 @@ kcBindSecs = function(){ _kcBindSecsXI();
     bb.querySelector('#kcEditCancel').addEventListener('click', ()=>render(false));
     const rs = bb.querySelector('#kcEditReset'); if(rs) rs.addEventListener('click', ()=>setExInfo(e.id, sec, null));
   })); };
+
+
+/* ============ 種目の説明をまとめて貼り付ける（コーチのみ、2026-12-01） ============
+   欄ごとに貼る手間をなくす。見出し付きの文章を丸ごと貼ると、10欄へ振り分けて一度に保存する。
+   見つからなかった欄は保存しない（今ある内容を消さない）。保存・共有は既存の setExInfo と同じ仕組み。 */
+const EXINFO_SECS = [
+  { sec:'fm',    label:'正しいフォーム',       aliases:['正しいフォーム','フォーム','やり方','手順'] },
+  { sec:'ms',    label:'よくあるミスと直し方', aliases:['よくあるミスと直し方','よくあるミス','ミスと直し方','よくある間違い','ミス','間違い'] },
+  { sec:'tip',   label:'黄金のコツ',           aliases:['黄金のコツ','コツ'] },
+  { sec:'ag',    label:'主動筋（アゴニスト）', aliases:['主動筋（アゴニスト）','主動筋','主働筋','アゴニスト'] },
+  { sec:'sy',    label:'協働筋（シナジスト）', aliases:['協働筋（シナジスト）','協働筋','シナジスト'] },
+  { sec:'st',    label:'安定筋（スタビライザー）', aliases:['安定筋（スタビライザー）','安定筋','スタビライザー'] },
+  { sec:'jt',    label:'関節の動き',           aliases:['関節の動き','関節'] },
+  { sec:'pl',    label:'運動面と軸',           aliases:['運動面と軸','運動面','面と軸'] },
+  { sec:'swim',  label:'水泳との関連',         aliases:['水泳との関連','水泳との関係','水泳への関連','水泳'] },
+  { sec:'merit', label:'良いところ',           aliases:['良いところ','良い点','メリット','効果'] }
+];
+function kcBulkNormHead(s){ return String(s || '').replace(/[\s　]/g, '').replace(/[（\(].*?[）\)]/g, '').replace(/^[0-9０-９]+/, '').replace(/^[①-⑳]/, '').replace(/[：:・。]+$/, ''); }
+function kcBulkMatchHead(line){
+  let s = String(line || '').trim().replace(/^[#\*\-＞>]+/, '').trim();
+  if(!s) return null;
+  s = s.replace(/^[0-9０-９]+[\.\．、\)）]?\s*/, '').replace(/^[①-⑳]\s*/, '');
+  let head = null, rest = '', hadSep = false;
+  const bm = s.match(/^[【\[]([^】\]]+)[】\]]\s*[：:]?\s*(.*)$/);
+  if(bm){ head = bm[1]; rest = bm[2] || ''; hadSep = true; }
+  else { const ci = s.search(/[：:]/); if(ci >= 0 && ci <= 24){ head = s.slice(0, ci); rest = s.slice(ci + 1); hadSep = true; } else head = s; }
+  const hn = kcBulkNormHead(head);
+  const aliases = []; EXINFO_SECS.forEach(x=>x.aliases.forEach(a=>aliases.push({ sec:x.sec, a, n:kcBulkNormHead(a) })));
+  aliases.sort((x, y)=>y.n.length - x.n.length);
+  for(const it of aliases){
+    if(hn === it.n) return { sec:it.sec, rest:rest.trim() };
+    if(hadSep && hn.indexOf(it.n) === 0) return { sec:it.sec, rest:rest.trim() };
+    if(!hadSep){
+      const raw = String(head).trim();
+      if(raw.indexOf(it.a) === 0){ const tail = raw.slice(it.a.length).trim().replace(/^[（\(].*?[）\)]\s*/, '').trim(); if(tail) return { sec:it.sec, rest:tail }; }
+    }
+  }
+  return null;
+}
+function kcBulkParse(text){
+  const out = {}; let cur = null;
+  String(text || '').split(/\r?\n/).forEach(line=>{
+    const m = kcBulkMatchHead(line);
+    if(m){ cur = m.sec; if(out[cur] === undefined) out[cur] = []; if(m.rest) out[cur].push(m.rest); return; }
+    if(cur){ const v = String(line).trim(); if(v) out[cur].push(v); }
+    /* 見出しより前にある種目名だけの行などは、欄が決まっていないので無視する */
+  });
+  Object.keys(out).forEach(k=>{ const v = out[k].join('\n').trim(); if(v) out[k] = v; else delete out[k]; });
+  return out;
+}
+function setExInfoBulk(exId, parsed){
+  const secs = EXINFO_SECS.map(x=>x.sec).filter(sec=>parsed && String(parsed[sec] || '').trim());
+  if(!secs.length) return 0;
+  db.exInfoMap = db.exInfoMap || {};
+  secs.forEach(sec=>{ db.exInfoMap[exId + '|' + sec] = String(parsed[sec]).trim(); postExInfo(exId, sec, String(parsed[sec]).trim()); kcOpen[sec] = true; });
+  save(); render(false); say(secs.length + '欄をまとめて保存しました');
+  return secs.length;
+}
+const _kcSectionsExBulk = kcSectionsEx;
+kcSectionsEx = function(e){ let h = _kcSectionsExBulk(e); if(isCoach()) h = '<div class="kc-bulk" style="margin:0 0 10px"><button type="button" class="ghost sm" data-kbulk="' + e.id + '">説明をまとめて貼り付ける</button><div data-kbulk-area="' + e.id + '"></div></div>' + h; return h; };
+const _kcBindSecsBulk = kcBindSecs;
+kcBindSecs = function(){ _kcBindSecsBulk();
+  document.querySelectorAll('[data-kbulk]').forEach(b=>b.addEventListener('click', ()=>{
+    const e = EXMAP[b.dataset.kbulk]; if(!e) return;
+    const area = document.querySelector('[data-kbulk-area="' + e.id + '"]'); if(!area) return;
+    area.innerHTML = '<label class="f" for="kcBulkTa">見出し（主動筋：など）付きで、説明を丸ごと貼ってください。欄は自動で振り分けます</label>' +
+      '<textarea id="kcBulkTa" class="txt" rows="10" style="width:100%"></textarea>' +
+      '<div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap"><button type="button" class="ghost sm" id="kcBulkGo">振り分ける</button><button type="button" class="ghost sm" id="kcBulkCancel">やめる</button></div>' +
+      '<div id="kcBulkPrev" style="margin-top:8px"></div>';
+    const ta = area.querySelector('#kcBulkTa'); if(ta) ta.focus();
+    area.querySelector('#kcBulkCancel').addEventListener('click', ()=>render(false));
+    area.querySelector('#kcBulkGo').addEventListener('click', ()=>{
+      const parsed = kcBulkParse(ta.value); const prev = area.querySelector('#kcBulkPrev');
+      const found = EXINFO_SECS.filter(x=>parsed[x.sec]);
+      if(!found.length){ prev.innerHTML = '<p class="sub" style="margin:0">見出しが見つかりませんでした。例えば「主動筋：」「協働筋：」のように、欄の名前と「：」を付けて貼ってください。</p>'; return; }
+      prev.innerHTML = '<p style="margin:0 0 6px"><b>' + found.length + '欄</b>に振り分けました。見つからなかった欄は保存しません。</p>' +
+        '<ul style="margin:0 0 8px;padding-left:1.4em">' + found.map(x=>'<li>' + esc(x.label) + '（' + String(parsed[x.sec]).length + '文字）</li>').join('') + '</ul>' +
+        '<div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="ghost sm" id="kcBulkSave">この内容で全部保存する</button><button type="button" class="ghost sm" id="kcBulkAgain">貼り直す</button><button type="button" class="ghost sm" id="kcBulkCancel2">やめる</button></div>';
+      prev.querySelector('#kcBulkSave').addEventListener('click', ()=>setExInfoBulk(e.id, parsed));
+      prev.querySelector('#kcBulkAgain').addEventListener('click', ()=>{ prev.innerHTML = ''; if(ta) ta.focus(); });
+      prev.querySelector('#kcBulkCancel2').addEventListener('click', ()=>render(false));
+    });
+  })); };
+
+
+/* ============ ジャンプ系（プライオ）の種目は、推定1RMを出さない（2026-11-30） ============
+   体重と回数からの換算は、ジャンプの物差しにはならない。自己ベスト表示・入力画面・結果・共有される記録の推定1RMから外す。
+   すでに共有済みの記録も、読み取りのときに空にする（腕立ての扱いと同じ）。 */
+function plyoEx(e){ return !!e && e.type === 'plyo'; }
+const _rowBestPJ = rowBest; rowBest = function(r, k){ if(plyoEx(EXMAP[r.exId])) return null; return _rowBestPJ(r, k); };
+const _fixRowPJ = fixRow; fixRow = function(x){ x = _fixRowPJ(x); if(x['推定1RM'] !== '' && x['推定1RM'] != null){ const e = EXMAP[String(x['種目ID'] || '')]; if(plyoEx(e)) x = Object.assign({}, x, {'推定1RM': ''}); } return x; };
 
 </script>
 <script>

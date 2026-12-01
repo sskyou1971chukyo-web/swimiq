@@ -2860,6 +2860,7 @@ joinPing();
 
 /* 更新のお知らせ：新しい版になったら最初の画面に説明を出す。更新のたびに APP_NEWS の先頭へ1件足す */
 const APP_NEWS = [
+   { v:'20261201a', date:'12月1日', items:[     'YouTube動画とイラストを、まとめて簡単に登録できるようにしました（コーチのみ・設定の画面から）',     'YouTubeは種目名とリンクをまとめて貼るだけ、イラストは複数の画像を一度に選ぶだけです',     '種目の画面でYouTubeのリンクを貼ると、そのまま登録されるようにしました'   ] },
    { v:'20261130e', date:'12月1日', items:[     '種目の説明を、まとめて貼り付けて一度に登録できるようにしました（コーチのみ）',     '欄ごとに貼り直す必要はありません'   ] },
 
    { v:'20261130d', date:'11月30日', items:[     'コーチが追記した説明で、改行がそのまま出るようにしました'   ] },
@@ -4010,6 +4011,76 @@ kcBindSecs = function(){ _kcBindSecsBulk();
     });
   })); };
 
+
+/* ============ 動画とイラストの簡単登録（コーチのみ、2026-12-01） ============
+   設定の画面から、YouTubeは「種目名＋リンク」を複数行まとめて貼って一括登録し、
+   イラストは複数の画像ファイルを一度に選んで、ファイル名で種目と照合して一括登録する。
+   保存先は今までと同じ db.ytLinks / db.exImgs（端末内）で、仕組みは変えていない。
+   1種目ずつのYouTube登録は、リンクを貼った時点で自動で登録する。 */
+function ezNormName(s){ return String(s || '').toLowerCase().replace(/[\s　]+/g, '').replace(/[・･]/g, '').replace(/_/g, '').replace(/-/g, ''); }
+function ezNameCands(e){ const out = []; if(!e) return out; const push = v => { const n = ezNormName(v); if(n && !out.includes(n)) out.push(n); };
+  push(e.name); push(shortName(e)); push(e.ja);
+  const m = String(e.name || '').match(/[（(]([^）)]+)[）)]/); if(m) push(m[1]);
+  return out; }
+function ezMatchEx(name){ const q = ezNormName(name); if(!q) return null;
+  for(const e of EX){ if(ezNameCands(e).includes(q)) return e; }
+  if(q.length < 3) return null;
+  let best = null, bestLen = 0, tie = false;
+  for(const e of EX){ for(const c of ezNameCands(e)){ if(c.length >= 3 && (c.includes(q) || q.includes(c))){ if(c.length > bestLen){ best = e; bestLen = c.length; tie = false; } else if(c.length === bestLen && best && best.id !== e.id){ tie = true; } } } }
+  return tie ? null : best; }
+function ezMatchFileName(fname){ let s = String(fname || '').replace(/\.[a-z0-9]+$/i, ''); s = s.replace(/[（(]\d+[）)]$/, '').replace(/[_-]\d+$/, '').replace(/コピー$/, '').replace(/ copy$/i, ''); return ezMatchEx(s); }
+function ytBulkParse(text){ const ok = [], ng = [];
+  String(text || '').split(/\n/).forEach(raw => { const line = raw.trim(); if(!line) return;
+    const um = line.match(/https?:\/\/[^\s]+/);
+    if(!um){ ng.push({ line, why: 'リンクがありません' }); return; }
+    const yid = ytId(um[0]); if(!yid){ ng.push({ line, why: 'YouTubeのリンクとして読めませんでした' }); return; }
+    const name = line.replace(um[0], '').replace(/[\s　、,|]+/g, ' ').replace(/[：:]\s*$/, '').trim();
+    if(!name){ ng.push({ line, why: '種目名がありません' }); return; }
+    const e = ezMatchEx(name); if(!e){ ng.push({ line, why: '種目が見つかりませんでした（' + name + '）' }); return; }
+    ok.push({ e, url: 'https://www.youtube.com/watch?v=' + yid }); });
+  return { ok, ng }; }
+function ezSaveYt(ok){ db.ytLinks = db.ytLinks || {}; ok.forEach(o => { db.ytLinks[o.e.id] = o.url; }); if(ok.length) save(); return ok.length; }
+function ezSaveImgs(list){ db.exImgs = db.exImgs || {}; list.forEach(o => { db.exImgs[o.e.id] = o.url; }); if(list.length) save(); return list.length; }
+function ezImgFileToUrl(f, cb){ const rd = new FileReader(); rd.onload = () => { const img = new Image(); img.onload = () => { try{ const max = 512; const w = img.naturalWidth || img.width, hg = img.naturalHeight || img.height; const sc = Math.min(1, max / Math.max(w, hg)); const cv = document.createElement('canvas'); cv.width = Math.max(1, Math.round(w * sc)); cv.height = Math.max(1, Math.round(hg * sc)); const cx = cv.getContext('2d'); cx.fillStyle = '#ffffff'; cx.fillRect(0, 0, cv.width, cv.height); cx.drawImage(img, 0, 0, cv.width, cv.height); cb(cv.toDataURL(f.type === 'image/png' ? 'image/png' : 'image/jpeg', 0.82)); }catch(err){ cb(null); } }; img.onerror = () => cb(null); img.src = rd.result; }; rd.onerror = () => cb(null); rd.readAsDataURL(f); }
+let ezYtParsed = null, ezImgReady = [], ezImgNg = [];
+function ezYtPreviewHTML(){ if(!ezYtParsed) return ''; const p = ezYtParsed; let h = '';
+  if(p.ok.length) h += '<p class="sub">登録できる動画：' + p.ok.length + '件</p><ul style="margin:0 0 8px;padding-left:20px">' + p.ok.map(o => '<li>' + esc(shortName(o.e)) + ' → ' + esc(o.url) + '</li>').join('') + '</ul>';
+  if(p.ng.length) h += '<p class="sub">登録できない行：' + p.ng.length + '件</p><ul style="margin:0 0 8px;padding-left:20px">' + p.ng.map(o => '<li>' + esc(o.line) + '（' + esc(o.why) + '）</li>').join('') + '</ul>';
+  if(p.ok.length) h += '<button type="button" class="ghost sm" data-ezyt-save="1">この内容で登録する</button>';
+  return h; }
+function ezImgPreviewHTML(){ let h = '';
+  if(ezImgReady.length) h += '<p class="sub">登録できるイラスト：' + ezImgReady.length + '件</p><ul style="margin:0 0 8px;padding-left:20px">' + ezImgReady.map(o => '<li>' + esc(o.fname) + ' → ' + esc(shortName(o.e)) + '</li>').join('') + '</ul>';
+  if(ezImgNg.length) h += '<p class="sub">種目と合わなかったファイル：' + ezImgNg.length + '件</p><ul style="margin:0 0 8px;padding-left:20px">' + ezImgNg.map(f => '<li>' + esc(f) + '</li>').join('') + '</ul>';
+  if(ezImgReady.length) h += '<button type="button" class="ghost sm" data-ezimg-save="1">この内容で登録する</button>';
+  return h; }
+const _setEz = VIEWS.settings; VIEWS.settings = (p) => { const v = _setEz(p); if(!isCoach()) return v;
+  v.html += '<h2>動画とイラストの簡単登録（コーチだけ）</h2>'
+    + '<p class="sub">種目を1つずつ開かなくても、ここでまとめて登録できます。登録先は今までと同じで、この端末の中です。</p>'
+    + '<h3 style="margin:14px 0 6px">YouTubeをまとめて登録</h3>'
+    + '<label class="f" for="ezYtText">1行に1種目、「種目名 リンク」の形で貼ってください</label>'
+    + '<textarea id="ezYtText" class="txt" rows="6" style="width:100%" placeholder="ボックスジャンプ https://youtu.be/…"></textarea>'
+    + '<div style="margin-top:8px"><button type="button" class="ghost sm" data-ezyt-check="1">照合する</button></div>'
+    + '<div id="ezYtPrev" style="margin-top:8px"></div>'
+    + '<h3 style="margin:18px 0 6px">イラストをまとめて登録</h3>'
+    + '<p class="sub">画像を複数選ぶと、ファイル名で種目と照合します。ファイル名は種目名にしてください（例：ボックスジャンプ.png）。</p>'
+    + '<div class="vidfld"><span>画像（複数選べます）</span><input type="file" accept="image/*" multiple id="ezImgFiles"></div>'
+    + '<div id="ezImgPrev" style="margin-top:8px"></div>';
+  return v; };
+document.addEventListener('click', ev => { const chk = ev.target && ev.target.closest ? ev.target.closest('[data-ezyt-check]') : null;
+  if(chk){ if(!isCoach()) return; const ta = document.getElementById('ezYtText'); ezYtParsed = ytBulkParse(ta ? ta.value : ''); const pv = document.getElementById('ezYtPrev'); if(pv) pv.innerHTML = ezYtPreviewHTML(); if(!ezYtParsed.ok.length && !ezYtParsed.ng.length) say('何も書かれていません'); return; }
+  const sv = ev.target && ev.target.closest ? ev.target.closest('[data-ezyt-save]') : null;
+  if(sv){ if(!isCoach() || !ezYtParsed) return; const n = ezSaveYt(ezYtParsed.ok); ezYtParsed = null; say(n + '件の動画を登録しました'); render(false); return; }
+  const si = ev.target && ev.target.closest ? ev.target.closest('[data-ezimg-save]') : null;
+  if(si){ if(!isCoach()) return; const n = ezSaveImgs(ezImgReady); ezImgReady = []; ezImgNg = []; say(n + '件のイラストを登録しました'); render(false); return; } });
+document.addEventListener('change', ev => { const inp = ev.target && ev.target.closest ? ev.target.closest('#ezImgFiles') : null; if(!inp || !inp.files || !inp.files.length) return; if(!isCoach()) return;
+  ezImgReady = []; ezImgNg = []; const files = Array.from(inp.files); let done = 0;
+  const finish = () => { const pv = document.getElementById('ezImgPrev'); if(pv) pv.innerHTML = ezImgPreviewHTML(); };
+  files.forEach(f => { const e = ezMatchFileName(f.name); if(!e){ ezImgNg.push(f.name); if(++done === files.length) finish(); return; }
+    ezImgFileToUrl(f, url => { if(url) ezImgReady.push({ e, url, fname: f.name }); else ezImgNg.push(f.name + '（読み込めませんでした）'); if(++done === files.length) finish(); }); }); });
+/* 1種目ずつのYouTube登録：リンクを貼った時点で自動で登録する（「登録する」を押す手間をなくす） */
+function ytTryAutoSave(inp){ if(!inp || !isCoach()) return false; const yid = ytId(inp.value || ''); if(!yid) return false;
+  const btn = document.querySelector('[data-ytsave][data-ytin="' + inp.id + '"]'); if(!btn) return false; btn.click(); return true; }
+document.addEventListener('paste', ev => { const t = ev.target; if(!t || !/^ytIn/.test(t.id || '')) return; setTimeout(() => ytTryAutoSave(t), 0); });
 
 /* ============ ジャンプ系（プライオ）の種目は、推定1RMを出さない（2026-11-30） ============
    体重と回数からの換算は、ジャンプの物差しにはならない。自己ベスト表示・入力画面・結果・共有される記録の推定1RMから外す。

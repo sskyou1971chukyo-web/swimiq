@@ -33,6 +33,8 @@ button{font-family:inherit;cursor:pointer}
 .rmain .d{color:#5D6874;font-size:.8rem;display:block;margin-top:2px}
 .chip{display:inline-block;background:#DCE4EC;border-radius:999px;padding:1px 9px;font-size:.74rem;font-weight:700;color:#10151B}
 .ytbadge{display:inline-block;background:#C8102E;color:#fff;border-radius:999px;padding:1px 9px;font-size:.74rem;font-weight:700}
+.sharebadge{display:inline-block;background:#205A8C;color:#fff;border-radius:999px;padding:1px 9px;font-size:.74rem;font-weight:700}
+.localbadge{display:inline-block;background:#5D6874;color:#fff;border-radius:999px;padding:1px 9px;font-size:.74rem;font-weight:700}
 .bigimg{width:100%;border-radius:12px;display:block;margin:8px 0}
 .bigph{width:100%;height:150px;border-radius:12px;background:#3A4450;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:1.2rem;margin:8px 0}
 details.more{margin:10px 0}
@@ -70,12 +72,14 @@ function seed(){ return [
 var db;
 try{ db = JSON.parse(localStorage.getItem(KEY) || 'null'); }catch(e){ db = null; }
 if(!db || !Array.isArray(db.drills)){ db = { drills: seed() }; save(); }
+db.drills.forEach(function(d){ if(d.vidUrl === undefined) d.vidUrl = ''; if(d.vidUrlAt === undefined) d.vidUrlAt = 0; });
 function save(){ try{ localStorage.setItem(KEY, JSON.stringify(db)); }catch(e){ say('保存できませんでした（容量がいっぱいです）'); } }
 function esc(s){ return String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
 function say(t){ var el = document.getElementById('toast'); el.textContent = t; el.classList.add('on'); setTimeout(function(){ el.classList.remove('on'); }, 1800); }
 var ui = { view:'list', cat:'全て', q:'', id:null };
 function byId(id){ return db.drills.find(function(d){ return d.id === id; }); }
 function ytSearch(d){ return 'https://www.youtube.com/results?search_query=' + encodeURIComponent(d.name + ' ドリル'); }
+function isVidUrl(v){ if(!v) return false; try{ var u = new URL(v); return u.protocol === 'http:' || u.protocol === 'https:'; }catch(e){ return false; } }
 function thumbHTML(d, big){ if(d.img) return '<img src="' + d.img + '" alt="">'; return esc(d.cat); }
 function render(){ var app = document.getElementById('app');
   if(curVidURL){ try{ URL.revokeObjectURL(curVidURL); }catch(e){} curVidURL = null; }
@@ -90,8 +94,8 @@ function listHTML(){ var list = db.drills.filter(function(d){ return (ui.cat ===
   + '<button type="button" class="cta" id="bAdd">ドリルを追加する</button>'
   + '<p class="sub">' + list.length + '件のドリル（全' + db.drills.length + '件）</p>';
   if(!list.length) h += '<div class="card"><p class="sub" style="margin:0">この条件のドリルはまだありません。「ドリルを追加する」から作れます。</p></div>';
-  h += list.map(function(d){ return '<button type="button" class="rowbtn" data-open="' + esc(d.id) + '"><span class="thb' + (d.img ? '' : ' none') + '">' + thumbHTML(d) + '</span><span class="rmain"><strong>' + esc(d.name) + '</strong><span class="d">' + esc(d.desc) + '</span><span class="d"><span class="chip">' + esc(d.cat) + '</span>' + (d.vid ? ' <span class="ytbadge">動画あり</span>' : '') + (d.yt ? ' <span class="ytbadge">YouTube登録あり</span>' : '') + '</span></span></button>'; }).join('');
-  h += '<p class="sub">ドリル・YouTube・イラストの登録は、この端末の中に保存されます。</p>';
+  h += list.map(function(d){ return '<button type="button" class="rowbtn" data-open="' + esc(d.id) + '"><span class="thb' + (d.img ? '' : ' none') + '">' + thumbHTML(d) + '</span><span class="rmain"><strong>' + esc(d.name) + '</strong><span class="d">' + esc(d.desc) + '</span><span class="d"><span class="chip">' + esc(d.cat) + '</span>' + (d.vidUrl ? ' <span class="sharebadge">共有動画あり</span>' : '') + (d.vid ? ' <span class="localbadge">端末内動画あり</span>' : '') + (d.yt ? ' <span class="ytbadge">YouTube登録あり</span>' : '') + '</span></span></button>'; }).join('');
+  h += '<p class="sub">ドリル・YouTube・イラスト・URLの登録は、この端末の中に保存されます。共有動画のファイル自体はサーバーに置かれていて、URLを登録した端末ならパソコンでも携帯でも再生できます。撮影した動画（端末内動画）は、その端末でしか見られません。</p>';
   return h; }
 function detailHTML(d){ if(!d) return '<p class="sub">ドリルが見つかりません。</p>';
   var h = '<div class="bar"><button type="button" class="ghost sm" id="bBack">← 一覧へ戻る</button></div><h1>' + esc(d.name) + '</h1>'
@@ -99,13 +103,20 @@ function detailHTML(d){ if(!d) return '<p class="sub">ドリルが見つかり�
   + (d.img ? '<img class="bigimg" src="' + d.img + '" alt="">' : '<div class="bigph">' + esc(d.cat) + '</div>')
   + '<div class="card"><h2>やり方</h2><p style="margin:0;white-space:pre-wrap">' + esc(d.desc || '（まだ書かれていません）') + '</p></div>'
   + (d.points ? '<div class="card"><h2>コーチングポイント</h2><p style="margin:0;white-space:pre-wrap">' + esc(d.points) + '</p></div>' : '')
-  + (d.vid ? '<div class="card"><h2>撮影した動画</h2><video class="vidplayer" id="vidPlayer" controls playsinline preload="metadata"></video><p class="sub" id="vidMeta" style="margin:0">読み込んでいます…</p></div>' : '')
+  + (d.vidUrl ? '<div class="card"><h2>共有動画</h2><video class="vidplayer" id="vidUrlPlayer" src="' + esc(d.vidUrl) + '" controls playsinline preload="metadata"></video><p class="sub" style="margin:0">この動画はサーバーに置かれているので、パソコンでも携帯でも見られます。</p></div>' : '')
+  + (d.vid ? '<div class="card"><h2>撮影した動画（この端末のみ）</h2><video class="vidplayer" id="vidPlayer" controls playsinline preload="metadata"></video><p class="sub" id="vidMeta" style="margin:0">読み込んでいます…</p></div>' : '')
   + '<a class="ytbtn" target="_blank" rel="noopener" href="' + esc(d.yt || ytSearch(d)) + '"><span class="pl">▶</span>' + (d.yt ? '登録された動画を見る' : 'YouTubeで探す') + '</a>'
   + '<details class="more"><summary>撮影した動画を登録する</summary><div class="inner">'
   + (d.vid ? '<p class="sub" style="margin-top:0">登録済み：' + (d.vid.dur ? fmtDur(d.vid.dur) + '・' : '') + fmtMB(d.vid.size) + '。別の動画を選ぶと差し替わります。</p>' : '<p class="sub" style="margin-top:0">動画ファイルを選ぶと、そのまま登録されます。</p>')
   + '<label class="f" for="vidIn">動画ファイル（' + fmtDur(VID_MAX_SEC) + 'まで・' + fmtMB(VID_MAX_BYTES) + 'まで）</label><input type="file" id="vidIn" accept="video/*">'
-  + '<p class="sub">動画はこの端末の中だけに保存されます。ほかの端末では見られません。iPhoneの空き容量が少なくなると、保存した動画が消えることがあります。大事な動画は、元の動画も残しておいてください。</p>'
+  + '<p class="sub">動画はこの端末の中だけに保存されます。ほかの端末では見られません。iPhoneの空き容量が少なくなると、保存した動画が消えることがあります。大事な動画は、元の動画も残しておいてください。パソコンや別の携帯でも見たい動画は、下の「共有動画のURLを登録する」を使ってください。</p>'
   + (d.vid ? '<button type="button" class="ghost sm" id="bVidDel">動画の登録を消す</button>' : '')
+  + '</div></details>'
+  + '<details class="more"><summary>共有動画のURLを登録する（パソコン・携帯の両方で見られます）</summary><div class="inner">'
+  + (d.vidUrl ? '<p class="sub" style="margin-top:0">登録済み：' + esc(d.vidUrl) + '。新しいURLを入れて登録すると差し替わります。</p>' : '<p class="sub" style="margin-top:0">まだ登録がありません。</p>')
+  + '<p class="sub" style="margin-top:0">動画ファイルそのものはサーバー（GitHubの drills-videos フォルダなど）に置き、ここにはそのURLだけを登録します。ファイルはこの端末に入らないので、URLを登録した端末なら、パソコンでも携帯でも同じ動画が見られます。</p>'
+  + '<label class="f" for="vidUrlIn">共有動画のURL</label><input type="url" id="vidUrlIn" placeholder="https://sskyou1971chukyo-web.github.io/swimiq/drills-videos/…" autocomplete="off" value="' + esc(d.vidUrl || '') + '">'
+  + '<button type="button" class="ghost sm" id="bVidUrlSave">登録する</button>' + (d.vidUrl ? '<button type="button" class="ghost sm" id="bVidUrlDel">登録を消す</button>' : '')
   + '</div></details>'
   + '<details class="more"><summary>YouTube動画を登録する</summary><div class="inner">'
   + (d.yt ? '<p class="sub" style="margin-top:0">いまの登録：' + esc(d.yt) + '</p>' : '<p class="sub" style="margin-top:0">まだ登録がありません。登録すると、上のボタンでその動画が開きます。</p>')
@@ -139,6 +150,8 @@ function bind(){ var app = document.getElementById('app');
   var bUp = document.getElementById('bUp'); if(bUp) bUp.addEventListener('click', function(){ window.open('https://www.youtube.com/upload', '_blank'); });
   var bYtSave = document.getElementById('bYtSave'); if(bYtSave) bYtSave.addEventListener('click', function(){ var v = document.getElementById('ytIn').value.trim(); if(!v){ say('リンクを入れてください'); return; } d.yt = v; save(); say('YouTube動画を登録しました'); render(); });
   var bYtDel = document.getElementById('bYtDel'); if(bYtDel) bYtDel.addEventListener('click', function(){ d.yt = ''; save(); say('YouTubeの登録を消しました'); render(); });
+  var bVidUrlSave = document.getElementById('bVidUrlSave'); if(bVidUrlSave) bVidUrlSave.addEventListener('click', function(){ var v = document.getElementById('vidUrlIn').value.trim(); if(!v){ say('URLを入れてください'); return; } if(!isVidUrl(v)){ say('URLの形になっていません（https://… の形で入れてください）'); return; } d.vidUrl = v; d.vidUrlAt = Date.now(); save(); say('共有動画を登録しました'); render(); });
+  var bVidUrlDel = document.getElementById('bVidUrlDel'); if(bVidUrlDel) bVidUrlDel.addEventListener('click', function(){ d.vidUrl = ''; d.vidUrlAt = 0; save(); say('共有動画の登録を消しました'); render(); });
   var imgIn = document.getElementById('imgIn'); if(imgIn) imgIn.addEventListener('change', function(){ var f = imgIn.files && imgIn.files[0]; if(!f) return;
     var rd = new FileReader(); rd.onload = function(){ var img = new Image(); img.onload = function(){ try{ var max = 512; var w = img.naturalWidth || img.width, hg = img.naturalHeight || img.height; var sc = Math.min(1, max / Math.max(w, hg)); var cv = document.createElement('canvas'); cv.width = Math.max(1, Math.round(w * sc)); cv.height = Math.max(1, Math.round(hg * sc)); var cx = cv.getContext('2d'); cx.fillStyle = '#ffffff'; cx.fillRect(0, 0, cv.width, cv.height); cx.drawImage(img, 0, 0, cv.width, cv.height); d.img = cv.toDataURL(f.type === 'image/png' ? 'image/png' : 'image/jpeg', 0.82); save(); say('イラストを登録しました'); render(); }catch(e){ say('登録できませんでした'); } }; img.onerror = function(){ say('画像を読めませんでした'); }; img.src = rd.result; }; rd.readAsDataURL(f); });
   var bImgDel = document.getElementById('bImgDel'); if(bImgDel) bImgDel.addEventListener('click', function(){ d.img = ''; save(); say('イラストの登録を消しました'); render(); });
@@ -150,7 +163,7 @@ function bind(){ var app = document.getElementById('app');
   var bSave = document.getElementById('bSave'); if(bSave) bSave.addEventListener('click', function(){ var name = document.getElementById('eName').value.trim(); if(!name){ say('名前を入れてください'); return; }
     var vals = { name: name, cat: document.getElementById('eCat').value, desc: document.getElementById('eDesc').value.trim(), points: document.getElementById('ePoints').value.trim() };
     if(d){ d.name = vals.name; d.cat = vals.cat; d.desc = vals.desc; d.points = vals.points; ui.view = 'detail'; }
-    else { var nd = { id: 'd' + Date.now(), name: vals.name, cat: vals.cat, desc: vals.desc, points: vals.points, yt:'', img:'' }; db.drills.push(nd); ui.id = nd.id; ui.view = 'detail'; }
+    else { var nd = { id: 'd' + Date.now(), name: vals.name, cat: vals.cat, desc: vals.desc, points: vals.points, yt:'', img:'', vidUrl:'', vidUrlAt:0 }; db.drills.push(nd); ui.id = nd.id; ui.view = 'detail'; }
     save(); say('保存しました'); render(); }); }
 /* ============ 撮影した動画の登録（2026-12-02） ============
    動画は大きくて今の保存場所（localStorage）に入らないので、端末内のIndexedDBに動画そのものを置く。

@@ -2862,6 +2862,7 @@ joinPing();
 
 /* 更新のお知らせ：新しい版になったら最初の画面に説明を出す。更新のたびに APP_NEWS の先頭へ1件足す */
 const APP_NEWS = [
+   { v:'20261202b', date:'12月2日', items:[     '『バーベルヒップスラスト』は『ヒップスラスト』と同じ種目として、1つにまとめました。記録も種目カードも、ヒップスラストに集まります',     'ヒップスラストの重さは、バーベルなど加えた重りの重さで入れてください（推定1RMは体重＋加えた重りで計算します）'   ] },
    { v:'20261202a', date:'12月2日', items:[     'メニュー作りの画面をすっきりさせました。種目の行には、名前と処方と見込みとカードだけが出ます',     '動画やイラストの登録は、種目の詳しい画面にあります（今まで通り使えます）',     '種目カードとイラストは同じものとして扱います。イラストを登録した種目は、そのイラストがカードとして出ます',     'メニュー作りで種目を外したあと、種目を選ぶ画面で「入れた」のままになることがあるのを直しました'   ] },
    { v:'20261201b', date:'12月1日', items:[     'YouTubeのリンクと画像を、貼り付けるだけで登録できるようにしました（コーチのみ）',     'イラストは、コピーした画像を種目の画面で貼り付けると、そのまま登録されます'   ] },
    { v:'20261201a', date:'12月1日', items:[     'YouTube動画とイラストを、まとめて簡単に登録できるようにしました（コーチのみ・設定の画面から）',     'YouTubeは種目名とリンクをまとめて貼るだけ、イラストは複数の画像を一度に選ぶだけです',     '種目の画面でYouTubeのリンクを貼ると、そのまま登録されるようにしました'   ] },
@@ -4131,6 +4132,52 @@ document.addEventListener('visibilitychange', () => { if(document.visibilityStat
    「カードはまだありません」は、PDF側のカードもイラストも両方ないときだけ出す。 */
 function exImgCardHTML(e){ const img = e && (db.exImgs || {})[e.id]; if(!img) return '';
   return '<span class="kc-cardbtn kc-imgcard"><img src="' + img + '" alt=""><span><b>種目カード</b><span>' + esc(shortName(e)) + '</span></span></span>'; }
+
+/* ============ 同じ種目を1つにまとめる（2026-12-02） ============
+   動きが同じなのに名前が2つある種目は、片方へ寄せて、記録もカードも1つにまとめる。
+   対象は EX_SAMEAS の対応表で決める（寄せ先が本体、キーが寄せる側）。
+   いまの対象：バーベルヒップスラスト（kc_031）→ ヒップスラスト（l_hipthrust）。
+   重さの数字の意味は両方とも「バーベルなど加えた重りの重さ」で同じなので、記録はそのまま移せる。
+   推定1RMはヒップスラスト側の決まり（体重＋加えた重り）にそろえる。
+   一覧や選択肢には本体だけを出し、寄せる側のIDは EXMAP の別名として残す（昔のデータが壊れないため）。 */
+const EX_SAMEAS = { kc_031: 'l_hipthrust' };
+const EX_SAMEAS_NAME = { kc_031: 'バーベルヒップスラスト' };
+function sameMainId(id){ return EX_SAMEAS[id] || id; }
+Object.keys(EX_SAMEAS).forEach(subId => { const main = EXMAP[EX_SAMEAS[subId]]; if(!main) return;
+  const i = EX.findIndex(e => e.id === subId); if(i >= 0) EX.splice(i, 1);
+  delete PLACES[subId];
+  EXMAP[subId] = main; });
+/* 本体側のカードに、寄せた側のカードも「同じ種目のカード」として出す（近い種目ではなく同じ種目） */
+const _kcForExSM = kcForEx; kcForEx = function(e){ const r = _kcForExSM(e); if(r.length || !e) return r;
+  const subId = Object.keys(EX_SAMEAS).find(id => EX_SAMEAS[id] === e.id); if(!subId) return r;
+  const no = Number(String(subId).replace('kc_', '')); return KC_CBY[no] ? [no] : r; };
+/* 名前で種目を探すときも、寄せた側の名前は本体に行き着くようにする */
+const _exByNameSM = exByName; exByName = function(nm){ const r = _exByNameSM(nm); if(r) return r;
+  const subId = Object.keys(EX_SAMEAS_NAME).find(id => EX_SAMEAS_NAME[id] === String(nm || '').trim());
+  return subId ? EXMAP[EX_SAMEAS[subId]] || null : null; };
+/* 詳しい画面に、同じ種目としてまとめていることを出す */
+const _detailSM = VIEWS.detail; VIEWS.detail = cur => { const v = _detailSM(cur);
+  const names = Object.keys(EX_SAMEAS).filter(id => EX_SAMEAS[id] === cur.id).map(id => EX_SAMEAS_NAME[id]).filter(Boolean);
+  const anchor = v.html.includes('<div class="kc-learn">') ? '<div class="kc-learn">' : (v.html.includes('<h2>主な筋肉</h2>') ? '<h2>主な筋肉</h2>' : null);
+  if(names.length && anchor) v.html = v.html.replace(anchor,
+    '<div class="note">『' + names.join('』『') + '』と同じ種目です。記録はこの種目にまとまります。重さは、バーベルなど加えた重りの重さで入れてください（推定1RMは体重＋加えた重りで計算します）。</div>' + anchor);
+  return v; };
+/* 保存済みのデータを本体へ寄せる（開くたびに確認し、寄せるものがなければ何もしない） */
+(function(){ try{ if(typeof db === 'undefined' || !db) return; let changed = false;
+  const fixRows = rows => { (rows || []).forEach(r => { if(r && EX_SAMEAS[r.exId]){ r.exId = EX_SAMEAS[r.exId]; changed = true; } }); };
+  Object.keys(db.days || {}).forEach(k => fixRows(db.days[k] && db.days[k].rows));
+  if(db.draft) fixRows(db.draft.rows);
+  (db.inbox || []).forEach(m => fixRows(m && m.rows));
+  (db.sentMenus || []).forEach(m => fixRows(m && m.rows));
+  (db.savedMenus || []).forEach(m => fixRows(m && m.rows));
+  Object.keys(EX_SAMEAS).forEach(subId => { const mainId = EX_SAMEAS[subId];
+    if((db.favs || []).includes(subId)){ db.favs = db.favs.map(id => sameMainId(id)).filter((v, i, a) => a.indexOf(v) === i); changed = true; }
+    if(db.resEx === subId){ db.resEx = mainId; changed = true; }
+    [['ytLinks'], ['exImgs'], ['advice']].forEach(([key]) => { const o = db[key]; if(o && o[subId] != null){ if(o[mainId] == null) o[mainId] = o[subId]; delete o[subId]; changed = true; } });
+    if(db.exInfoMap) Object.keys(db.exInfoMap).forEach(key => { if(key.startsWith(subId + '|')){ const nk = mainId + key.slice(subId.length); if(!(nk in db.exInfoMap)) db.exInfoMap[nk] = db.exInfoMap[key]; delete db.exInfoMap[key]; changed = true; } });
+  });
+  if(changed) save();
+}catch(err){} })();
 
 /* ============ ジャンプ系（プライオ）の種目は、推定1RMを出さない（2026-11-30） ============
    体重と回数からの換算は、ジャンプの物差しにはならない。自己ベスト表示・入力画面・結果・共有される記録の推定1RMから外す。

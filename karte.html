@@ -27,6 +27,11 @@ button{font-family:inherit;cursor:pointer}
 .rowbtn{display:flex;gap:10px;width:100%;text-align:left;background:#fff;border:1px solid #D9E0E8;border-radius:14px;padding:8px 10px;margin:6px 0;align-items:center;color:#10151B}
 .selbox{flex:none;width:26px;height:26px;border-radius:8px;border:2px solid #8FA6C0;background:#fff;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:1rem}
 .selbox.on{background:#C8102E;border-color:#C8102E}
+.selbar{position:fixed;left:0;right:0;bottom:0;z-index:30;background:#fff;border-top:2px solid #C8102E;padding:8px 10px calc(8px + env(safe-area-inset-bottom));display:flex;gap:8px;align-items:center;box-shadow:0 -4px 14px rgba(16,21,27,.12)}
+.selbar .cnt{font-weight:800;font-size:.92rem;white-space:nowrap}
+.selbar button{flex:1;padding:12px 6px;border-radius:12px;border:1px solid #D9E0E8;background:#EDF1F5;color:#10151B;font-weight:700;font-size:.95rem}
+.selbar button.del{border-color:#C8102E;color:#8F0B21}
+.selspacer{height:84px}
 .thb{flex:none;width:52px;height:52px;border-radius:50%;overflow:hidden;background:#3A4450;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:1rem}
 .thb img{width:100%;height:100%;object-fit:cover;display:block}
 .rmain{flex:1;min-width:0}
@@ -89,6 +94,10 @@ var DETAILS = {
 '吉川友萌':{kana:'よしかわゆめ',birth:'2004-09-08',school:'中京大学附属中京高等学校',club:'セントラル藤が丘',event:'自由形中距離',strong:'周りを見て動ける',motto:'人生楽しんだもん勝ち！'}
 };
 function blankAthlete(o){ return Object.assign({ id:'', name:'', kana:'', birth:'', grade:1, sex:'', pref:'', school:'', club:'', event:'', strong:'', motto:'', hate:'', personality:'', goal:'', photo:'', hidden:false, comps:[], health:[], words:[], traits:null, moods:[] }, o || {}); }
+function gradeLabel(a){ var g = String(a.grade); if(g === '社会') return '社会人'; if(g === '院') return '大学院生'; return g + '年'; }
+function gradeLabelFull(a){ var g = String(a.grade); if(g === '社会') return '社会人'; if(g === '院') return '大学院生'; return g + '年生'; }
+function gradeFilterLabel(g){ if(g === '全て') return '全て'; if(g === '社会') return '社会人'; if(g === '院') return '大学院生'; return g + '年生'; }
+var GRADE_FILTERS = ['全て', '4', '3', '2', '1', '院', '社会'];
 function seed(){ return { athletes: ROSTER.map(function(r, i){ var d = DETAILS[r[1]] || {}; return blankAthlete(Object.assign({ id:'k' + (i + 1), name:r[1], grade:r[0], pref:r[2] }, d)); }), lockHash:'', srcNote:'中京大学水泳部ホームページ「部員紹介」（2026-04-28更新）から取り込み' }; }
 var db;
 try{ db = JSON.parse(localStorage.getItem(KEY) || 'null'); }catch(e){ db = null; }
@@ -189,33 +198,33 @@ function visibleAthletes(){ return db.athletes.filter(function(a){ return !a.hid
 function filteredAthletes(){ return visibleAthletes().filter(function(a){ return (ui.grade === '全て' || String(a.grade) === ui.grade) && (!ui.q || (a.name + (a.kana || '') + (a.event || '')).indexOf(ui.q) >= 0); }); }
 function listHTML(){ var list = filteredAthletes(); var hiddenN = db.athletes.length - visibleAthletes().length;
   var h = '<h1>選手カルテ</h1>'
-  + '<label class="f" for="fGrade" style="margin-top:2px">学年</label><select id="fGrade">' + ['全て','4','3','2','1'].map(function(g){ return '<option value="' + g + '"' + (ui.grade === g ? ' selected' : '') + '>' + (g === '全て' ? '全て' : g + '年生') + '</option>'; }).join('') + '</select>'
+  + '<label class="f" for="fGrade" style="margin-top:2px">学年</label><select id="fGrade">' + GRADE_FILTERS.map(function(g){ return '<option value="' + g + '"' + (ui.grade === g ? ' selected' : '') + '>' + gradeFilterLabel(g) + '</option>'; }).join('') + '</select>'
   + '<label class="f" for="fQ">名前・種目で探す</label><input type="text" id="fQ" placeholder="例：平泳ぎ" value="' + esc(ui.q) + '">'
   + '<button type="button" class="cta" id="bAdd">選手を追加する</button>'
   + '<button type="button" class="ghost" id="bSelMode">選手を選ぶ（隠す・消す）</button>'
   + '<p class="sub">' + list.length + '名（全' + visibleAthletes().length + '名）</p>';
   if(!list.length) h += '<div class="card"><p class="sub" style="margin:0">この条件の選手はいません。</p></div>';
-  h += list.map(function(a){ return '<button type="button" class="rowbtn" data-open="' + esc(a.id) + '"><span class="thb">' + photoHTML(a) + '</span><span class="rmain"><strong>' + esc(a.name) + '</strong><span class="d">' + a.grade + '年' + (a.event ? '・' + esc(a.event) : '') + (a.pref ? '・' + esc(a.pref) : '') + '</span><span class="d">' + healthBadge(a) + moodBadge(a) + '</span></span></button>'; }).join('');
+  h += list.map(function(a){ return '<button type="button" class="rowbtn" data-open="' + esc(a.id) + '"><span class="thb">' + photoHTML(a) + '</span><span class="rmain"><strong>' + esc(a.name) + '</strong><span class="d">' + gradeLabel(a) + (a.event ? '・' + esc(a.event) : '') + (a.pref ? '・' + esc(a.pref) : '') + '</span><span class="d">' + healthBadge(a) + moodBadge(a) + '</span></span></button>'; }).join('');
   if(hiddenN) h += '<button type="button" class="ghost" id="bHidden">隠した選手（' + hiddenN + '名）を見る・戻す</button>';
   h += '<button type="button" class="ghost" id="bSettings">設定（合言葉・データの出し入れ）</button>'
-  + '<p class="sub">名簿は' + esc(db.srcNote || '手入力') + '。カルテの内容は、この端末の中だけに保存され、外部に送られることはありません。</p>';
+  + '<p class="sub">名簿は' + esc(db.srcNote || '手入力') + '。カルテの内容は、この端末の中だけに保存され、外部に送られることはありません。アプリの版：2026-12-02（選択・社会人対応）</p>';
   return h; }
 function selListHTML(){ var list = filteredAthletes(); var n = Object.keys(selSet).length;
   var h = '<div class="bar"><button type="button" class="ghost sm" id="bSelCancel">← やめる</button></div><h1>選手を選ぶ</h1>'
   + '<p class="sub">学年や検索で絞り込んでから選ぶと、まとめて操作できます。「隠す」はデータが残り、あとから戻せます。「消す」は元に戻せません。</p>'
-  + '<label class="f" for="fGrade" style="margin-top:2px">学年</label><select id="fGrade">' + ['全て','4','3','2','1'].map(function(g){ return '<option value="' + g + '"' + (ui.grade === g ? ' selected' : '') + '>' + (g === '全て' ? '全て' : g + '年生') + '</option>'; }).join('') + '</select>'
+  + '<label class="f" for="fGrade" style="margin-top:2px">学年</label><select id="fGrade">' + GRADE_FILTERS.map(function(g){ return '<option value="' + g + '"' + (ui.grade === g ? ' selected' : '') + '>' + gradeFilterLabel(g) + '</option>'; }).join('') + '</select>'
   + '<label class="f" for="fQ">名前・種目で探す</label><input type="text" id="fQ" placeholder="例：平泳ぎ" value="' + esc(ui.q) + '">'
   + '<p class="sub">' + n + '名を選択中（表示中 ' + list.length + '名）</p>'
   + '<button type="button" class="ghost sm" id="bSelAll">表示中の全員を選ぶ／外す</button>'
-  + list.map(function(a){ var on = !!selSet[a.id]; return '<button type="button" class="rowbtn" data-sel="' + esc(a.id) + '" aria-pressed="' + on + '"><span class="selbox' + (on ? ' on' : '') + '">' + (on ? '✓' : '') + '</span><span class="rmain"><strong>' + esc(a.name) + '</strong><span class="d">' + a.grade + '年' + (a.event ? '・' + esc(a.event) : '') + (a.pref ? '・' + esc(a.pref) : '') + '</span></span></button>'; }).join('')
-  + '<button type="button" class="ghost" id="bHideSel">選んだ選手を隠す（' + n + '名）</button>'
-  + '<button type="button" class="ghost" id="bDelSel" style="color:#8F0B21;border-color:#C8102E">選んだ選手を消す（' + n + '名）</button>';
+  + list.map(function(a){ var on = !!selSet[a.id]; return '<button type="button" class="rowbtn" data-sel="' + esc(a.id) + '" aria-pressed="' + on + '"><span class="selbox' + (on ? ' on' : '') + '">' + (on ? '✓' : '') + '</span><span class="rmain"><strong>' + esc(a.name) + '</strong><span class="d">' + gradeLabel(a) + (a.event ? '・' + esc(a.event) : '') + (a.pref ? '・' + esc(a.pref) : '') + '</span></span></button>'; }).join('')
+  + '<div class="selspacer"></div>'
+  + '<div class="selbar"><span class="cnt">' + n + '名を選択中</span><button type="button" id="bHideSel">隠す（' + n + '名）</button><button type="button" class="del" id="bDelSel">消す（' + n + '名）</button></div>';
   return h; }
 function hiddenHTML(){ var list = db.athletes.filter(function(a){ return a.hidden; });
   var h = '<div class="bar"><button type="button" class="ghost sm" id="bBack">← 一覧へ戻る</button></div><h1>隠した選手</h1>'
   + '<p class="sub">隠した選手は一覧に出ません。データは残っています。</p>';
   if(!list.length) h += '<div class="card"><p class="sub" style="margin:0">隠した選手はいません。</p></div>';
-  h += list.map(function(a){ return '<div class="rowbtn"><span class="thb">' + photoHTML(a) + '</span><span class="rmain"><strong>' + esc(a.name) + '</strong><span class="d">' + a.grade + '年' + (a.pref ? '・' + esc(a.pref) : '') + '</span></span><button type="button" class="ghost sm" data-unhide="' + esc(a.id) + '">表示に戻す</button><button type="button" class="ghost sm" data-delhidden="' + esc(a.id) + '" style="color:#8F0B21;border-color:#C8102E">消す</button></div>'; }).join('');
+  h += list.map(function(a){ return '<div class="rowbtn"><span class="thb">' + photoHTML(a) + '</span><span class="rmain"><strong>' + esc(a.name) + '</strong><span class="d">' + gradeLabel(a) + (a.pref ? '・' + esc(a.pref) : '') + '</span></span><button type="button" class="ghost sm" data-unhide="' + esc(a.id) + '">表示に戻す</button><button type="button" class="ghost sm" data-delhidden="' + esc(a.id) + '" style="color:#8F0B21;border-color:#C8102E">消す</button></div>'; }).join('');
   return h; }
 function kv(label, val){ return val ? '<tr><th>' + esc(label) + '</th><td>' + esc(val) + '</td></tr>' : ''; }
 function detailHTML(a){ if(!a) return '<p class="sub">選手が見つかりません。</p>';
@@ -223,7 +232,7 @@ function detailHTML(a){ if(!a) return '<p class="sub">選手が見つかりま�
   var h = '<div class="bar"><button type="button" class="ghost sm" id="bBack">← 一覧へ戻る</button></div>'
   + (a.photo ? '<img class="bigimg" src="' + a.photo + '" alt="">' : '<div class="bigph">' + esc((a.name || '?').slice(0, 1)) + '</div>')
   + '<h1 style="text-align:center">' + esc(a.name) + '</h1>'
-  + '<p style="text-align:center;margin:0 0 4px"><span class="chip">' + a.grade + '年生</span>' + (a.event ? ' <span class="chip">' + esc(a.event) + '</span>' : '') + healthBadge(a) + moodBadge(a) + '</p>'
+  + '<p style="text-align:center;margin:0 0 4px"><span class="chip">' + gradeLabelFull(a) + '</span>' + (a.event ? ' <span class="chip">' + esc(a.event) + '</span>' : '') + healthBadge(a) + moodBadge(a) + '</p>'
   + '<div class="card"><h2>アドバイス</h2>' + adviceFor(a).map(function(x){ return '<div class="adv"><strong>' + x.t + '</strong>' + x.b + '<div class="tag">' + esc(x.tag) + '／スポーツ心理学の考え方から</div></div>'; }).join('') + '</div>'
   + '<div class="card"><h2>基本情報</h2><table class="kv">'
   + kv('ふりがな', a.kana) + kv('生年月日', a.birth ? a.birth.replace(/-/g, '/') + (age !== '' ? '（' + age + '歳）' : '') : '') + kv('性別', a.sex) + kv('出身県', a.pref) + kv('出身高校', a.school) + kv('出身所属', a.club) + kv('専門種目', a.event) + kv('長所', a.strong) + kv('好きな言葉（座右の銘）', a.motto) + kv('嫌いな言葉', a.hate) + kv('性格メモ', a.personality) + kv('目標', a.goal)
@@ -259,7 +268,7 @@ function editHTML(a){ var isNew = !a; a = a || blankAthlete({ grade: 1 });
   + '<label class="f" for="eName">名前</label><input type="text" id="eName" value="' + esc(a.name) + '">'
   + '<label class="f" for="eKana">ふりがな</label><input type="text" id="eKana" value="' + esc(a.kana) + '">'
   + '<label class="f" for="eBirth">生年月日</label><input type="date" id="eBirth" value="' + esc(a.birth) + '">'
-  + '<label class="f" for="eGrade">学年</label><select id="eGrade">' + [1, 2, 3, 4].map(function(g){ return '<option value="' + g + '"' + (a.grade === g ? ' selected' : '') + '>' + g + '年生</option>'; }).join('') + '</select>'
+  + '<label class="f" for="eGrade">学年</label><select id="eGrade">' + [1, 2, 3, 4, '院', '社会'].map(function(g){ return '<option value="' + g + '"' + (String(a.grade) === String(g) ? ' selected' : '') + '>' + gradeLabelFull({ grade: g }) + '</option>'; }).join('') + '</select>'
   + '<label class="f" for="eSex">性別</label><select id="eSex">' + ['', '男', '女'].map(function(s){ return '<option value="' + s + '"' + (a.sex === s ? ' selected' : '') + '>' + (s || '未選択') + '</option>'; }).join('') + '</select>'
   + '<label class="f" for="ePref">出身県</label><input type="text" id="ePref" value="' + esc(a.pref) + '">'
   + '<label class="f" for="eSchool">出身高校</label><input type="text" id="eSchool" value="' + esc(a.school) + '">'
@@ -342,7 +351,7 @@ function bind(){ var app = document.getElementById('app');
   var imgIn = document.getElementById('imgIn'); if(imgIn) imgIn.addEventListener('change', function(){ var f = imgIn.files && imgIn.files[0]; if(!f) return;
     var rd = new FileReader(); rd.onload = function(){ var img = new Image(); img.onload = function(){ try{ var max = 512; var w = img.naturalWidth || img.width, hg = img.naturalHeight || img.height; var sc = Math.min(1, max / Math.max(w, hg)); var cv = document.createElement('canvas'); cv.width = Math.max(1, Math.round(w * sc)); cv.height = Math.max(1, Math.round(hg * sc)); var cx = cv.getContext('2d'); cx.fillStyle = '#ffffff'; cx.fillRect(0, 0, cv.width, cv.height); cx.drawImage(img, 0, 0, cv.width, cv.height); pendingPhoto = cv.toDataURL('image/jpeg', 0.82); var pv = document.getElementById('imgPrev'); if(pv) pv.src = pendingPhoto; say('写真を選びました。保存すると反映されます'); }catch(e){ say('写真を読めませんでした'); } }; img.onerror = function(){ say('写真を読めませんでした'); }; img.src = rd.result; }; rd.readAsDataURL(f); });
   var bSave = document.getElementById('bSave'); if(bSave) bSave.addEventListener('click', function(){ var name = document.getElementById('eName').value.trim(); if(!name){ say('名前を入れてください'); return; }
-    var vals = { name: name, kana: document.getElementById('eKana').value.trim(), birth: document.getElementById('eBirth').value, grade: Number(document.getElementById('eGrade').value) || 1, sex: document.getElementById('eSex').value, pref: document.getElementById('ePref').value.trim(), school: document.getElementById('eSchool').value.trim(), club: document.getElementById('eClub').value.trim(), event: document.getElementById('eEvent').value.trim(), strong: document.getElementById('eStrong').value.trim(), motto: document.getElementById('eMotto').value.trim(), hate: document.getElementById('eHate').value.trim(), personality: document.getElementById('ePersonality').value.trim(), goal: document.getElementById('eGoal').value.trim() };
+    var vals = { name: name, kana: document.getElementById('eKana').value.trim(), birth: document.getElementById('eBirth').value, grade: (function(){ var gv = document.getElementById('eGrade').value; return (gv === '院' || gv === '社会') ? gv : (Number(gv) || 1); })(), sex: document.getElementById('eSex').value, pref: document.getElementById('ePref').value.trim(), school: document.getElementById('eSchool').value.trim(), club: document.getElementById('eClub').value.trim(), event: document.getElementById('eEvent').value.trim(), strong: document.getElementById('eStrong').value.trim(), motto: document.getElementById('eMotto').value.trim(), hate: document.getElementById('eHate').value.trim(), personality: document.getElementById('ePersonality').value.trim(), goal: document.getElementById('eGoal').value.trim() };
     if(a){ Object.assign(a, vals); if(pendingPhoto) a.photo = pendingPhoto; }
     else { var na = blankAthlete(vals); na.id = 'k' + Date.now(); if(pendingPhoto) na.photo = pendingPhoto; db.athletes.push(na); ui.id = na.id; }
     pendingPhoto = null; save(); say('保存しました'); ui.view = 'detail'; render(); });

@@ -132,15 +132,16 @@ function applyAutoData(data, state){ if(!data) return;
     var dup = ath.comps.some(function(c){ return !c.auto && c.date === item.date && c.name === item.name && !!t && String(c.result || '').indexOf(t) >= 0; });
     if(dup){ db.autoApplied[item.uid] = { batch: item.batch || '', at: todayStr() }; state.changed = true; return; }
     var nc = { id: autoCompId(item.uid), date: item.date || '', level: item.level || '', name: item.name || '', event: item.event || '', result: item.result || '', memo: item.memo || '', auto: true, uid: item.uid, src: 'seiko', srcUrl: item.sourceUrl || '', batch: item.batch || '' };
+    if(item.course) nc.course = item.course;
     if(item.splits && item.splits.length){ nc.splits = item.splits; nc.splitsType = item.splitsType || 'cumulative'; }
     if(item.rt) nc.rt = item.rt;
     ath.comps.push(nc);
     db.autoApplied[item.uid] = { batch: item.batch || '', at: todayStr() }; state.added++; state.changed = true; });
   (data.queue || []).forEach(function(item){ if(!item || !item.uid) return;
-    if(db.autoQueue[item.uid]){ var q0 = db.autoQueue[item.uid]; var qc = false; if(!q0.splits && item.splits && item.splits.length){ q0.splits = item.splits; q0.splitsType = item.splitsType || 'cumulative'; qc = true; } if(!q0.rt && item.rt){ q0.rt = item.rt; qc = true; } if(qc) state.changed = true; return; }
+    if(db.autoQueue[item.uid]){ var q0 = db.autoQueue[item.uid]; var qc = false; if(!q0.splits && item.splits && item.splits.length){ q0.splits = item.splits; q0.splitsType = item.splitsType || 'cumulative'; qc = true; } if(!q0.rt && item.rt){ q0.rt = item.rt; qc = true; } if(!q0.course && item.course){ q0.course = item.course; qc = true; } if(qc) state.changed = true; return; }
     if(db.autoDecided[item.uid] || db.autoApplied[item.uid]) return;
     db.autoQueue[item.uid] = item; state.changed = true; }); }
-function enrichAutoComp(item, state){ var ath = db.athletes.find(function(a){ return a.name === item.athlete; }); if(!ath) return; var ex = (ath.comps || []).find(function(c){ return c.auto && c.uid === item.uid; }); if(!ex) return; var ch = false; if(!ex.splits && item.splits && item.splits.length){ ex.splits = item.splits; ex.splitsType = item.splitsType || 'cumulative'; ch = true; } if(!ex.rt && item.rt){ ex.rt = item.rt; ch = true; } if(ch) state.changed = true; }
+function enrichAutoComp(item, state){ var ath = db.athletes.find(function(a){ return a.name === item.athlete; }); if(!ath) return; var ex = (ath.comps || []).find(function(c){ return c.auto && c.uid === item.uid; }); if(!ex) return; var ch = false; if(!ex.splits && item.splits && item.splits.length){ ex.splits = item.splits; ex.splitsType = item.splitsType || 'cumulative'; ch = true; } if(!ex.rt && item.rt){ ex.rt = item.rt; ch = true; } if(!ex.course && item.course){ ex.course = item.course; ch = true; } if(ch) state.changed = true; }
 function mergeAutoUpdates(){ try{
   if(typeof fetch === 'undefined' || !fetch) return Promise.resolve(false);
   var proto = ''; try{ proto = window.location.protocol; }catch(e){}
@@ -301,10 +302,57 @@ function progressHTML(a, c){ var base = compBaseEvent(c.event);
   var rows = list.map(function(x){ var isCur = x.id === c.id; var isBest = bestCs != null && timeToCs(extractTimeStr(x.result)) === bestCs;
     return '<div class="sub" style="color:#10151B;' + (isCur ? 'font-weight:bold;border-left:3px solid #C8102E;padding-left:6px' : 'padding-left:9px') + '">' + esc(x.date) + '　' + esc(x.name) + '　' + esc(compRound(x.event) || '記録') + '　' + esc(x.result || '') + (isBest ? ' <span class="badge" style="border-color:#C8102E;color:#8F0B21">最速</span>' : '') + (isCur ? ' <span style="color:#8F0B21">← この記録</span>' : '') + '</div>'; }).join('');
   return '<div class="sub" style="margin-top:8px;color:#10151B"><strong>' + esc(base) + ' の進捗</strong>（全' + list.length + '件・古い順）</div>' + rows; }
+var graphCourse = {};
+function compCourse(c){ if(c.course === '長水路' || c.course === '短水路') return c.course; var s = (c.name || '') + ' ' + (c.level || ''); if(/25\s*[mｍ]|短水路/.test(s)) return '短水路'; return ''; }
+function isRelayComp(c){ var b = compBaseEvent(c.event); return b.indexOf('リレー') >= 0 || /\d+x\d+m/.test(b); }
+function progressGraphHTML(a, c){ var base = compBaseEvent(c.event);
+  if(isRelayComp(c)) return '';
+  var all = (a.comps || []).filter(function(x){ return compBaseEvent(x.event) === base && !isRelayComp(x); });
+  var courses = [];
+  all.forEach(function(x){ var cc = compCourse(x); if(cc && courses.indexOf(cc) < 0) courses.push(cc); });
+  if(!courses.length) return '';
+  var cur = (graphCourse[c.id] && courses.indexOf(graphCourse[c.id]) >= 0) ? graphCourse[c.id] : (compCourse(c) || courses[0]);
+  var pts = [];
+  all.forEach(function(x){ if(compCourse(x) !== cur) return; var cs = timeToCs(extractTimeStr(x.result)); if(cs != null) pts.push({ c: x, cs: cs }); });
+  pts.sort(function(p, q){ if(p.c.date !== q.c.date) return p.c.date < q.c.date ? -1 : 1; return roundOrder(compRound(p.c.event)) - roundOrder(compRound(q.c.event)); });
+  if(!pts.length) return '';
+  var h = '<div class="pgraph" style="margin-top:10px">';
+  h += '<div class="sub" style="color:#10151B"><strong>進捗グラフ（' + esc(base) + '・' + esc(cur) + '）</strong></div>';
+  if(courses.length > 1) h += '<div style="margin:4px 0">' + courses.map(function(cc){ var on = cc === cur; return '<button type="button" class="ghost sm" data-graphcourse="' + esc(c.id) + '|' + esc(cc) + '"' + (on ? ' style="background:#C8102E;color:#fff;border-color:#C8102E;font-weight:bold"' : '') + '>' + esc(cc) + '</button>'; }).join(' ') + '</div>';
+  var W = 320, H = 176, PL = 40, PR = 12, PT = 20, PB = 24;
+  var iw = W - PL - PR, ih = H - PT - PB;
+  var csMin = Math.min.apply(null, pts.map(function(p){ return p.cs; }));
+  var csMax = Math.max.apply(null, pts.map(function(p){ return p.cs; }));
+  var pad = Math.max(50, Math.round((csMax - csMin) * 0.15));
+  var lo = csMin - pad, hi = csMax + pad;
+  var X = function(i){ return pts.length === 1 ? PL + iw / 2 : PL + iw * i / (pts.length - 1); };
+  var Y = function(cs){ return PT + ih * (cs - lo) / (hi - lo); };
+  var svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" width="100%" role="img" style="background:#fff;border:1px solid #E3E8EF;border-radius:8px" xmlns="http://www.w3.org/2000/svg">';
+  svg += '<text x="' + (PL - 4) + '" y="' + (PT - 8) + '" font-size="9" fill="#5D6874" text-anchor="end">上＝速い</text>';
+  svg += '<line x1="' + PL + '" y1="' + Y(csMin).toFixed(1) + '" x2="' + (W - PR) + '" y2="' + Y(csMin).toFixed(1) + '" stroke="#E3E8EF"/>';
+  svg += '<line x1="' + PL + '" y1="' + Y(csMax).toFixed(1) + '" x2="' + (W - PR) + '" y2="' + Y(csMax).toFixed(1) + '" stroke="#E3E8EF"/>';
+  svg += '<text x="' + (PL - 4) + '" y="' + (Y(csMin) + 3).toFixed(1) + '" font-size="9" fill="#5D6874" text-anchor="end">' + esc(csToTime(csMin)) + '</text>';
+  svg += '<text x="' + (PL - 4) + '" y="' + (Y(csMax) + 3).toFixed(1) + '" font-size="9" fill="#5D6874" text-anchor="end">' + esc(csToTime(csMax)) + '</text>';
+  if(pts.length > 1) svg += '<polyline fill="none" stroke="#34404E" stroke-width="2" points="' + pts.map(function(p, i){ return X(i).toFixed(1) + ',' + Y(p.cs).toFixed(1); }).join(' ') + '"/>';
+  pts.forEach(function(p, i){ var x = X(i), y = Y(p.cs); var isCur = p.c.id === c.id;
+    svg += '<circle cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="' + (isCur ? 5.5 : 4) + '" fill="' + (isCur ? '#C8102E' : '#34404E') + '"><title>' + esc(p.c.date + ' ' + p.c.name + ' ' + csToTime(p.cs)) + '</title></circle>'; });
+  var labeled = {};
+  pts.forEach(function(p, i){ var isCur = p.c.id === c.id; var show = isCur || p.cs === csMin || i === pts.length - 1; if(!show) return; var key = p.cs + '@' + i; if(labeled[key]) return; labeled[key] = 1;
+    var x = X(i), y = Y(p.cs); var ty = (y - 10 >= 8) ? y - 8 : y + 16;
+    var anchor = x < PL + 26 ? 'start' : (x > W - PR - 26 ? 'end' : 'middle');
+    svg += '<text x="' + x.toFixed(1) + '" y="' + ty.toFixed(1) + '" font-size="11" font-weight="bold" text-anchor="' + anchor + '" fill="' + (isCur ? '#C8102E' : '#10151B') + '">' + esc(csToTime(p.cs)) + '</text>'; });
+  pts.forEach(function(p, i){ if(pts.length > 2 && i !== 0 && i !== pts.length - 1 && p.c.id !== c.id) return; var x = X(i); var anchor = x < PL + 20 ? 'start' : (x > W - PR - 20 ? 'end' : 'middle');
+    svg += '<text x="' + x.toFixed(1) + '" y="' + (H - 8) + '" font-size="9" fill="#5D6874" text-anchor="' + anchor + '">' + esc(md(p.c.date)) + '</text>'; });
+  svg += '</svg>';
+  h += svg;
+  if(pts.length === 1) h += '<div class="sub" style="color:#10151B">この条件（同じ種目・同じ水路）の記録は1件だけです。比較には2件以上の記録が必要です。</div>';
+  h += '</div>';
+  return h; }
 function compDetailHTML(a, c){ var h = '<div style="margin-top:6px;border-top:1px solid #E3E8EF;padding-top:6px">';
   if(c.rt) h += '<div class="sub" style="color:#10151B">リアクションタイム：' + esc(c.rt) + '</div>';
   if(c.splits && c.splits.length) h += '<div class="sub" style="color:#10151B;margin-top:4px"><strong>ラップ</strong>（累計タイムから区間ごとに計算）</div>' + lapRowsHTML(c);
   else h += '<div class="sub">この記録にラップはありません。</div>';
+  h += progressGraphHTML(a, c);
   h += progressHTML(a, c);
   return h + '</div>'; }
 function compEntryHTML(a, c){ var open = !!compOpen[c.id];
@@ -451,7 +499,7 @@ function bind(){ var app = document.getElementById('app');
   var bQueueList = document.getElementById('bQueueList'); if(bQueueList) bQueueList.addEventListener('click', function(){ ui.view = 'queueList'; render(); });
   app.querySelectorAll('[data-delauto]').forEach(function(b){ b.addEventListener('click', function(){ var a2 = byId(b.dataset.ath); if(!a2) return; a2.comps = (a2.comps || []).filter(function(x){ return x.id !== b.dataset.delauto; }); save(); say('消しました（自動では戻りません）'); render(); }); });
   app.querySelectorAll('[data-revokebatch]').forEach(function(b){ b.addEventListener('click', function(){ var batch = b.dataset.revokebatch || ''; var uids = []; db.athletes.forEach(function(a2){ (a2.comps || []).forEach(function(c){ if(c.auto && (c.batch || '') === batch && c.uid) uids.push(c.uid); }); }); if(!uids.length) return; if(!window.confirm('この回の自動記録（' + uids.length + '件）をすべて取り消しますか？取り消した記録は今後も自動では追加されません。')) return; db.athletes.forEach(function(a2){ a2.comps = (a2.comps || []).filter(function(c){ return !(c.auto && (c.batch || '') === batch); }); }); uids.forEach(function(uid){ delete db.autoApplied[uid]; db.autoDecided[uid] = 'revoked'; }); save(); say('取り消しました'); render(); }); });
-  app.querySelectorAll('[data-acceptqueue]').forEach(function(b){ b.addEventListener('click', function(){ var uid = b.dataset.acceptqueue; var item = db.autoQueue && db.autoQueue[uid]; if(!item) return; var ath = db.athletes.find(function(a2){ return a2.name === item.athlete; }); if(!ath) return; ath.comps = ath.comps || []; var nc2 = { id: autoCompId(uid), date: item.date || '', level: item.level || '', name: item.name || '', event: item.event || '', result: item.result || '', memo: item.memo || '出典：セイコー公式リザルト（確認待ちから追加）', auto: true, uid: uid, src: 'seiko', srcUrl: item.sourceUrl || '', batch: item.batch || '' }; if(item.splits && item.splits.length){ nc2.splits = item.splits; nc2.splitsType = item.splitsType || 'cumulative'; } if(item.rt) nc2.rt = item.rt; ath.comps.push(nc2); db.autoApplied[uid] = { batch: item.batch || '', at: todayStr() }; db.autoDecided[uid] = 'accepted'; delete db.autoQueue[uid]; save(); say('記録を追加しました'); render(); }); });
+  app.querySelectorAll('[data-acceptqueue]').forEach(function(b){ b.addEventListener('click', function(){ var uid = b.dataset.acceptqueue; var item = db.autoQueue && db.autoQueue[uid]; if(!item) return; var ath = db.athletes.find(function(a2){ return a2.name === item.athlete; }); if(!ath) return; ath.comps = ath.comps || []; var nc2 = { id: autoCompId(uid), date: item.date || '', level: item.level || '', name: item.name || '', event: item.event || '', result: item.result || '', memo: item.memo || '出典：セイコー公式リザルト（確認待ちから追加）', auto: true, uid: uid, src: 'seiko', srcUrl: item.sourceUrl || '', batch: item.batch || '' }; if(item.course) nc2.course = item.course; if(item.splits && item.splits.length){ nc2.splits = item.splits; nc2.splitsType = item.splitsType || 'cumulative'; } if(item.rt) nc2.rt = item.rt; ath.comps.push(nc2); db.autoApplied[uid] = { batch: item.batch || '', at: todayStr() }; db.autoDecided[uid] = 'accepted'; delete db.autoQueue[uid]; save(); say('記録を追加しました'); render(); }); });
   app.querySelectorAll('[data-rejectqueue]').forEach(function(b){ b.addEventListener('click', function(){ var uid = b.dataset.rejectqueue; if(db.autoQueue && db.autoQueue[uid]){ db.autoDecided[uid] = 'rejected'; delete db.autoQueue[uid]; save(); say('破棄しました'); render(); } }); });
   var bSelMode = document.getElementById('bSelMode'); if(bSelMode) bSelMode.addEventListener('click', function(){ selSet = {}; ui.view = 'sel'; render(); });
   var bSelCancel = document.getElementById('bSelCancel'); if(bSelCancel) bSelCancel.addEventListener('click', function(){ selSet = {}; ui.view = 'list'; render(); });
@@ -469,6 +517,7 @@ function bind(){ var app = document.getElementById('app');
   var a = ui.id ? byId(ui.id) : null;
   app.querySelectorAll('[data-delcomp]').forEach(function(b){ b.addEventListener('click', function(){ a.comps = a.comps.filter(function(x){ return x.id !== b.dataset.delcomp; }); save(); render(); }); });
   app.querySelectorAll('[data-compdetail]').forEach(function(b){ b.addEventListener('click', function(){ var id = b.dataset.compdetail; if(compOpen[id]) delete compOpen[id]; else compOpen[id] = 1; var y = window.scrollY; render(); window.scrollTo(0, y); }); });
+  app.querySelectorAll('[data-graphcourse]').forEach(function(b){ b.addEventListener('click', function(){ var p = String(b.dataset.graphcourse || '').split('|'); if(p.length === 2){ graphCourse[p[0]] = p[1]; var y = window.scrollY; render(); window.scrollTo(0, y); } }); });
   app.querySelectorAll('[data-delhealth]').forEach(function(b){ b.addEventListener('click', function(){ a.health = a.health.filter(function(x){ return x.id !== b.dataset.delhealth; }); save(); render(); }); });
   app.querySelectorAll('[data-delword]').forEach(function(b){ b.addEventListener('click', function(){ a.words = a.words.filter(function(x){ return x.id !== b.dataset.delword; }); save(); render(); }); });
   var imgIn = document.getElementById('imgIn'); if(imgIn) imgIn.addEventListener('change', function(){ var f = imgIn.files && imgIn.files[0]; if(!f) return;

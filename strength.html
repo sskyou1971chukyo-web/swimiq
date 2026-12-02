@@ -2370,16 +2370,17 @@ const _detailKC = VIEWS.detail; VIEWS.detail = cur=>{ const v = _detailKC(cur); 
   let tail = v.html.slice(j); const y0 = tail.indexOf('<details class="more"><summary>動画で見る'); if(y0>=0){ const y1 = tail.indexOf('</details>', y0); tail = tail.slice(0,y0)+tail.slice(y1+10); }
   tail = tail.replace('<details class="more"><summary>根拠の文献','<details class="more kc-ref"><summary>根拠の文献');
   const same = kcForEx(e); const near = kcNearEx(e);
-  let body = '<div class="kc-learn">'+same.map(no=>kcCardBtn(no,'data-kc2',false)).join('')+near.map(no=>kcCardBtn(no,'data-kc2',true)).join('')+kcYtBtn(shortName(e))+'</div>';
+  const imgCard = same.length ? '' : exImgCardHTML(e);
+  let body = '<div class="kc-learn">'+same.map(no=>kcCardBtn(no,'data-kc2',false)).join('')+near.map(no=>kcCardBtn(no,'data-kc2',true)).join('')+imgCard+kcYtBtn(shortName(e))+'</div>';
   if(same.length){ const c = KC_CBY[same[0]]; body += '<h2 class="kc-dh">説明（種目カード '+kcPad(c.no)+' より）</h2>'+KC_ALLBAR+kcSections(c)+'<p class="kc-src">'+esc(KC_SRC)+'</p>'; }
-  else body += '<h2 class="kc-dh">説明</h2>'+(near.length?'':'<p class="sub" style="margin-top:0">この種目のカードはまだありません。このアプリに登録してある説明を、カードと同じ並びで出しています。</p>')+KC_ALLBAR+kcSectionsEx(e);
+  else body += '<h2 class="kc-dh">説明</h2>'+((near.length || imgCard)?'':'<p class="sub" style="margin-top:0">この種目のカードはまだありません。このアプリに登録してある説明を、カードと同じ並びで出しています。</p>')+KC_ALLBAR+kcSectionsEx(e);
   v.html = v.html.slice(0,i)+body+tail;
   const a0 = v.after; v.after = ()=>{ if(a0) a0(); kcBindSecs(); document.querySelectorAll('[data-kc2]').forEach(b=>b.addEventListener('click',()=>go('card',{no:Number(b.dataset.kc2)}))); };
   return v; };
 /* 選手がメニューの種目を開いたとき（重さと回数を入れる画面）にも、ユーチューブとカードを出す */
 const _drawSheetKC = drawSheet; drawSheet = function(){ _drawSheetKC(); if(!sh) return; const d = day(sh.k); const r = d.rows.find(x=>x.rid===sh.rid); const e = r && EXMAP[r.exId]; if(!e) return;
   const p = document.querySelector('#sheet .sheetin > p.sub'); if(!p) return;
-  const cards = kcBtns(e, 'data-kcs');
+  const cards = kcBtns(e, 'data-kcs') || exImgCardHTML(e);
   p.insertAdjacentHTML('afterend', '<div class="kc-sheetbox">'+kcYtBtn(shortName(e))+(e.video?'<a class="kc-vid" target="_blank" rel="noopener" href="'+esc(e.video)+'">登録された動画を開く</a>':'')+
     (cards || '<p class="sub" style="margin:6px 0 0">この種目の解剖学カードはまだありません。</p>')+'</div>');
   document.querySelectorAll('#sheet [data-kcs]').forEach(b=>b.addEventListener('click',()=>{ const no = Number(b.dataset.kcs); closeSheet(); go('card',{no}); })); };
@@ -2620,10 +2621,11 @@ function czSwapList(r, n){ const e = EXMAP[r.exId]; const part = anaPart(e); con
   return L.filter(x=>x.id!==e.id && !inD(x.id)).slice(0,3); }
 function czRowHTML(r, i, n, names){ const e = EXMAP[r.exId]; const d = draft(); const nm = shortName(e); const pv = previewKg(r, names);
   const tags = (r.why||[]).map(w=>'<span class="cz-tag'+(/足りない/.test(w)?' need':'')+'">'+esc(w)+'</span>').join('');
-  const cards = kcBtns(e, 'data-czcard');
+  /* メニュー作りの行には、組むのに必要なものとカードだけを出す。動画ボタン・登録の部品は種目の詳しい画面にだけ置く（2026-12-02）。
+     カードとイラストは同じもの：PDF側のカードがなければ、登録したイラストをカードとして出す。両方なければ何も出さない */
+  const cardH = kcBtns(e, 'data-czcard') || exImgCardHTML(e);
   return '<li class="cz-row" data-rid="'+r.rid+'"><div class="cz-ph"><strong>'+(i+1)+'. '+esc(nm)+'</strong>'+tags+'</div>'+
-    '<button type="button" class="cz-rx" data-cedit="'+r.rid+'" aria-label="'+esc(nm)+'、'+esc(coachRowTxt(r))+'、押すと直す">'+esc(coachRowTxt(r))+'</button>'+(pv?'<p class="cz-pv">'+pv+'</p>':'')+
-    '<div class="kc-learn">'+(cards || '<div class="cz-nocard">この種目のカードはまだありません</div>')+kcYtBtn(nm)+'</div>'+
+    '<button type="button" class="cz-rx" data-cedit="'+r.rid+'" aria-label="'+esc(nm)+'、'+esc(coachRowTxt(r))+'、押すと直す">'+esc(coachRowTxt(r))+'</button>'+(pv?'<p class="cz-pv">'+pv+'</p>':'')+(cardH?'<div class="kc-learn">'+cardH+'</div>':'')+
     '<div class="cz-acts"><button type="button" class="ghost" data-cedit="'+r.rid+'">直す</button><button type="button" class="ghost" data-czswap="'+r.rid+'" aria-expanded="'+(czSwap===r.rid)+'">別の種目</button><button type="button" class="ghost" data-czdel="'+r.rid+'">外す</button></div>'+
     '<div class="cz-ord"><button type="button" class="ghost sm" data-czup="'+r.rid+'" '+(i===0?'disabled':'')+' aria-label="'+esc(nm)+'を上へ">上へ</button><button type="button" class="ghost sm" data-czdown="'+r.rid+'" '+(i===d.rows.length-1?'disabled':'')+' aria-label="'+esc(nm)+'を下へ">下へ</button></div>'+
     (czSwap===r.rid ? (()=>{ const L = czSwapList(r, n); return '<div class="cz-swap" role="group" aria-label="'+esc(nm)+'と入れ替える種目"><p class="sub" style="margin:0 0 6px">同じ部位の種目です。押すと入れ替わります。</p>'+(L.length?L.map(x=>'<button type="button" class="ghost" data-czto="'+x.id+'" data-czfrom="'+r.rid+'">'+esc(shortName(x))+'</button>').join(''):'<p class="sub">入れ替えられる種目が見つかりません。</p>')+'</div>'; })() : '')+'</li>'; }
@@ -2860,6 +2862,7 @@ joinPing();
 
 /* 更新のお知らせ：新しい版になったら最初の画面に説明を出す。更新のたびに APP_NEWS の先頭へ1件足す */
 const APP_NEWS = [
+   { v:'20261202a', date:'12月2日', items:[     'メニュー作りの画面をすっきりさせました。種目の行には、名前と処方と見込みとカードだけが出ます',     '動画やイラストの登録は、種目の詳しい画面にあります（今まで通り使えます）',     '種目カードとイラストは同じものとして扱います。イラストを登録した種目は、そのイラストがカードとして出ます',     'メニュー作りで種目を外したあと、種目を選ぶ画面で「入れた」のままになることがあるのを直しました'   ] },
    { v:'20261201b', date:'12月1日', items:[     'YouTubeのリンクと画像を、貼り付けるだけで登録できるようにしました（コーチのみ）',     'イラストは、コピーした画像を種目の画面で貼り付けると、そのまま登録されます'   ] },
    { v:'20261201a', date:'12月1日', items:[     'YouTube動画とイラストを、まとめて簡単に登録できるようにしました（コーチのみ・設定の画面から）',     'YouTubeは種目名とリンクをまとめて貼るだけ、イラストは複数の画像を一度に選ぶだけです',     '種目の画面でYouTubeのリンクを貼ると、そのまま登録されるようにしました'   ] },
    { v:'20261130e', date:'12月1日', items:[     '種目の説明を、まとめて貼り付けて一度に登録できるようにしました（コーチのみ）',     '欄ごとに貼り直す必要はありません'   ] },
@@ -4112,6 +4115,22 @@ document.addEventListener('paste', ev => { const cd = ev.clipboardData; if(!cd) 
 const _exImgRegHTML2 = exImgRegHTML; exImgRegHTML = function(e){ let h = _exImgRegHTML2(e);
   if(e && isCoach()){ h += '<div class="vidfld"><span>画像の貼り付け</span><div tabindex="0" class="txt" style="min-height:44px" data-eximg-zone="' + esc(e.id) + '">コピーした画像は、ここをタップして貼り付けると登録されます</div></div>'; }
   return h; };
+
+/* ============ 画面が古いまま戻ってきたときは、今の下書きで描き直す（2026-12-02） ============
+   「入れた」の表示は下書きを見て描いているが、端末が前に表示した画面をそのまま
+   復元した場合（戻る操作やアプリの切り替えからの復帰）は、描き直しが走らず、
+   外した種目が「入れた」のままに見えることがあった。復元されたら描き直す。 */
+window.addEventListener('pageshow', ev => { if(ev.persisted){ try{ render(false); }catch(e){} } });
+document.addEventListener('visibilitychange', () => { if(document.visibilityState !== 'visible') return;
+  const top = stack[stack.length - 1]; if(!top || top.name !== 'ex') return;
+  const box = document.querySelector('#exRes'); if(!box) return;
+  box.innerHTML = exResHTML(); exBindRes(); try{ addThumbs(); }catch(e){} });
+
+/* ============ 種目カードとイラストは同じものとして扱う（2026-12-02） ============
+   イラストが登録されていれば、それを種目のカードとして出す。
+   「カードはまだありません」は、PDF側のカードもイラストも両方ないときだけ出す。 */
+function exImgCardHTML(e){ const img = e && (db.exImgs || {})[e.id]; if(!img) return '';
+  return '<span class="kc-cardbtn kc-imgcard"><img src="' + img + '" alt=""><span><b>種目カード</b><span>' + esc(shortName(e)) + '</span></span></span>'; }
 
 /* ============ ジャンプ系（プライオ）の種目は、推定1RMを出さない（2026-11-30） ============
    体重と回数からの換算は、ジャンプの物差しにはならない。自己ベスト表示・入力画面・結果・共有される記録の推定1RMから外す。

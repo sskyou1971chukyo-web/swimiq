@@ -83,13 +83,13 @@ table.kv td{padding:4px 0;white-space:pre-wrap}
 .prow .ptime{margin-left:auto;font-size:1.4rem;font-weight:800;white-space:nowrap}
 .compdetail{background:#F2F6FA;border:1px solid #D9E0E8;border-radius:10px;padding:8px 10px;margin-top:8px}
 .btstroke{font-weight:800;font-size:.98rem;color:#8F0B21;border-left:5px solid #C8102E;padding-left:8px;margin:12px 0 2px}
-.btrow{display:flex;align-items:baseline;gap:8px;padding:2px 0 2px 13px}
-.btdist{font-weight:700;min-width:56px}
-.btcourse{font-size:.78rem;font-weight:700;color:#5D6874}
-.bttime{margin-left:auto;font-size:1.55rem;font-weight:800;white-space:nowrap;line-height:1.15}
-.btpts{font-size:.82rem;font-weight:700;color:#5D6874;white-space:nowrap}
+.btrow{display:grid;grid-template-columns:64px 46px minmax(0,1fr) 84px 16px;column-gap:7px;align-items:baseline;padding:3px 0 3px 13px}
+.btdist{grid-column:1;font-size:1rem;font-weight:700;white-space:nowrap}
+.btcourse{grid-column:2;font-size:.78rem;font-weight:700;color:#5D6874;white-space:nowrap}
+.bttime{grid-column:3;font-size:1.55rem;font-weight:800;white-space:nowrap;line-height:1.15;text-align:right;font-variant-numeric:tabular-nums}
+.btpts{grid-column:4;font-size:.82rem;font-weight:700;color:#5D6874;white-space:nowrap;font-variant-numeric:tabular-nums}
 .btrow.tap{cursor:pointer}
-.btchev{color:#5D6874;font-weight:800;font-size:1.05rem;line-height:1;flex:none}
+.btchev{grid-column:5;color:#5D6874;font-weight:800;font-size:1.05rem;line-height:1;text-align:center}
 .entry.flash{animation:btflash 1.8s ease-out}
 @keyframes btflash{0%{background:#FBD9DE}100%{background:transparent}}
 details.sec{padding:0}
@@ -320,7 +320,7 @@ function listHTML(){ var list = filteredAthletes(); var hiddenN = db.athletes.le
   h += list.map(function(a){ var badges = healthBadge(a) + moodBadge(a); return '<button type="button" class="rowbtn" data-open="' + esc(a.id) + '"><span class="thb" data-photo="' + esc(a.id) + '">' + photoHTML(a) + '</span><span class="rmain"><strong>' + esc(a.name) + '</strong><span class="d">' + gradeLabel(a) + (a.event ? '・' + esc(a.event) : '') + '</span>' + (badges ? '<span class="d">' + badges + '</span>' : '') + '</span></button>'; }).join('');
   if(hiddenN) h += '<button type="button" class="ghost" id="bHidden">隠した選手（' + hiddenN + '名）を見る・戻す</button>';
   h += '<button type="button" class="ghost" id="bSettings">設定（合言葉・データの出し入れ）</button>'
-  + '<p class="sub">カルテの内容は、この端末の中だけに保存されます。アプリの版：2026-12-03（写真タップ・ベストタイム・削除の確認・TD対応・名指し選手追加・予選決勝ベスト・WAポイント・ベストから試合へジャンプ・世界トップ比較・見やすさ改善）</p>';
+  + '<p class="sub">カルテの内容は、この端末の中だけに保存されます。アプリの版：2026-12-03（写真タップ・ベストタイム・削除の確認・TD対応・名指し選手追加・予選決勝ベスト・WAポイント・ベストから試合へジャンプ・世界トップ比較・見やすさ改善・ベスト整列）</p>';
   return h; }
 function selListHTML(){ var list = filteredAthletes(); var n = Object.keys(selSet).length;
   var h = '<div class="bar"><button type="button" class="ghost sm" id="bSelCancel">← やめる</button></div><h1>選手を選ぶ</h1>'
@@ -486,9 +486,11 @@ function waPointsForComp(a, c){ if(!a || !c || isRelayComp(c)) return null; var 
 function bestTimesOf(a, mode){ var byStroke = {};
   (a.comps || []).forEach(function(c){ var b = compBaseEvent(c.event); if(b.indexOf('リレー') >= 0 || b.indexOf('×') >= 0 || isRelayComp(c)) return; if((mode === 'heat' || mode === 'final') && roundClass(c) !== mode) return; var sd = compStrokeDist(c); if(!sd) return; var cs = timeToCs(extractTimeStr(c.result)); if(cs == null) return; var course = compCourse(c); var sm = byStroke[sd.stroke] = byStroke[sd.stroke] || {}; var dm = sm[sd.dist] = sm[sd.dist] || {}; if(!dm[course] || cs < dm[course].cs) dm[course] = { cs: cs, str: extractTimeStr(c.result), id: c.id }; });
   var out = [];
+  var courseRank = function(course){ return course === '長水路' ? 0 : (course === '短水路' ? 1 : 2); };
   STROKE_ORDER.forEach(function(st){ var sm = byStroke[st]; if(!sm) return; var entries = [];
     Object.keys(sm).map(Number).sort(function(x, y){ return x - y; }).forEach(function(d){ var dm = sm[d]; var labeled = ('長水路' in dm) || ('短水路' in dm);
       ['長水路', '短水路', ''].forEach(function(course){ if(!dm[course]) return; if(course === '' && labeled) return; entries.push({ dist: d, course: course, str: dm[course].str, id: dm[course].id }); }); });
+    entries.sort(function(x, y){ return (x.dist - y.dist) || (courseRank(x.course) - courseRank(y.course)); });
     if(entries.length) out.push({ stroke: st, entries: entries }); });
   return out; }
 var btMode = {};

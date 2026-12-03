@@ -116,12 +116,28 @@ function gradeLabel(a){ var g = String(a.grade); if(g === '社会') return '社�
 function gradeLabelFull(a){ var g = String(a.grade); if(g === '社会') return '社会人'; if(g === '院') return '大学院生'; return g + '年生'; }
 function gradeFilterLabel(g){ if(g === '全て') return '全て'; if(g === '社会') return '社会人'; if(g === '院') return '大学院生'; return g + '年生'; }
 var GRADE_FILTERS = ['全て', '4', '3', '2', '1', '院', '社会'];
-function seed(){ return { athletes: ROSTER.map(function(r, i){ var d = DETAILS[r[1]] || {}; return blankAthlete(Object.assign({ id:'k' + (i + 1), name:r[1], grade:r[0], pref:r[2] }, d)); }), lockHash:'', srcNote:'中京大学水泳部ホームページ「部員紹介」（2026-04-28更新）から取り込み' }; }
+/* 名指し追加の対象選手（ユーザーが名指しで登録した、部員名簿の外の選手。公式大会の記録取り込み用） */
+var SEED_EXTRAS = [
+ { name:'谷口卓', grade:'院', sex:'男' },
+ { name:'相馬愛', grade:'社会', sex:'女' },
+ { name:'難波暉', grade:'社会', sex:'男' },
+ { name:'高橋美紀', grade:'社会', sex:'女' }
+];
+function extraAthlete(x, i){ return blankAthlete({ id:'x' + (i + 1), name:x.name, grade:x.grade, sex:x.sex || '', pref:'', extra:true }); }
+function seed(){ var base = { athletes: ROSTER.map(function(r, i){ var d = DETAILS[r[1]] || {}; return blankAthlete(Object.assign({ id:'k' + (i + 1), name:r[1], grade:r[0], pref:r[2] }, d)); }), lockHash:'', srcNote:'中京大学水泳部ホームページ「部員紹介」（2026-04-28更新）から取り込み' };
+  SEED_EXTRAS.forEach(function(x, i){ base.athletes.push(extraAthlete(x, i)); });
+  base.seedExtrasAdded = SEED_EXTRAS.map(function(x){ return x.name; });
+  return base; }
+/* 既存の端末データに名指し選手を一度だけ足す。追加済みの名前は db.seedExtrasAdded に残るので、本人が消した選手は二度と戻らない。名簿の選手は対象外（消した名簿選手を復活させない）。 */
+function mergeSeedExtras(){ if(!db || !Array.isArray(db.athletes)) return; if(!Array.isArray(db.seedExtrasAdded)) db.seedExtrasAdded = [];
+  SEED_EXTRAS.forEach(function(x, i){ if(db.seedExtrasAdded.indexOf(x.name) >= 0) return;
+    if(!db.athletes.some(function(a){ return a.name === x.name; })) db.athletes.push(extraAthlete(x, i));
+    db.seedExtrasAdded.push(x.name); }); }
 var db;
 try{ db = JSON.parse(localStorage.getItem(KEY) || 'null'); }catch(e){ db = null; }
 if(!db || !Array.isArray(db.athletes)){ db = seed(); save(); }
 function ensureAuto(){ if(!db) return; if(!db.autoApplied || typeof db.autoApplied !== 'object' || Array.isArray(db.autoApplied)) db.autoApplied = {}; if(!db.autoQueue || typeof db.autoQueue !== 'object' || Array.isArray(db.autoQueue)) db.autoQueue = {}; if(!db.autoDecided || typeof db.autoDecided !== 'object' || Array.isArray(db.autoDecided)) db.autoDecided = {}; if(!db.autoDeleted || typeof db.autoDeleted !== 'object' || Array.isArray(db.autoDeleted)) db.autoDeleted = {}; if(typeof db.autoNewCount !== 'number' || isNaN(db.autoNewCount)) db.autoNewCount = 0; }
-ensureAuto(); save();
+ensureAuto(); mergeSeedExtras(); save();
 function save(){ try{ localStorage.setItem(KEY, JSON.stringify(db)); }catch(e){ say('保存できませんでした（容量がいっぱいです）'); } }
 function esc(s){ return String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
 function say(t){ var el = document.getElementById('toast'); el.textContent = t; el.classList.add('on'); setTimeout(function(){ el.classList.remove('on'); }, 2200); }
@@ -290,7 +306,7 @@ function listHTML(){ var list = filteredAthletes(); var hiddenN = db.athletes.le
   h += list.map(function(a){ return '<button type="button" class="rowbtn" data-open="' + esc(a.id) + '"><span class="thb" data-photo="' + esc(a.id) + '">' + photoHTML(a) + '</span><span class="rmain"><strong>' + esc(a.name) + '</strong><span class="d">' + gradeLabel(a) + (a.event ? '・' + esc(a.event) : '') + (a.pref ? '・' + esc(a.pref) : '') + '</span><span class="d">' + healthBadge(a) + moodBadge(a) + '</span></span></button>'; }).join('');
   if(hiddenN) h += '<button type="button" class="ghost" id="bHidden">隠した選手（' + hiddenN + '名）を見る・戻す</button>';
   h += '<button type="button" class="ghost" id="bSettings">設定（合言葉・データの出し入れ）</button>'
-  + '<p class="sub">名簿は' + esc(db.srcNote || '手入力') + '。カルテの内容は、この端末の中だけに保存され、外部に送られることはありません。アプリの版：2026-12-03（写真タップ・ベストタイム・削除の確認・TD対応）</p>';
+  + '<p class="sub">名簿は' + esc(db.srcNote || '手入力') + '。カルテの内容は、この端末の中だけに保存され、外部に送られることはありません。アプリの版：2026-12-03（写真タップ・ベストタイム・削除の確認・TD対応・名指し選手追加）</p>';
   return h; }
 function selListHTML(){ var list = filteredAthletes(); var n = Object.keys(selSet).length;
   var h = '<div class="bar"><button type="button" class="ghost sm" id="bSelCancel">← やめる</button></div><h1>選手を選ぶ</h1>'

@@ -2862,6 +2862,7 @@ joinPing();
 
 /* 更新のお知らせ：新しい版になったら最初の画面に説明を出す。更新のたびに APP_NEWS の先頭へ1件足す */
 const APP_NEWS = [
+   { v:'20261203a', date:'12月3日', items:[     '設定に「カード未登録の種目」の一覧を追加しました。その端末で登録したイラストも数えて、本当に何も出ない種目だけを表示します。'   ] },
    { v:'20261202d', date:'12月2日', items:[     'コーチの端末で登録していたイラスト34種目分とYouTubeリンク36種目分をアプリに組み込みました。選手の端末でもそのまま見られます。'   ] },
    { v:'20261202c', date:'12月2日', items:[     'カードのなかった10種目（ストラドルジャンプ、デプスジャンプ、タックジャンプ、Lシット、壁倒立保持、マッスルアップ、シュリンプスクワット、キャットカウ、片脚立位・閉眼、メディシンボール チェストパス）に、イラストと説明（主動筋・協働筋・安定筋・関節の動き・運動面と軸を含む全10欄）をアプリに組み込みました。選手の端末でもそのまま見られます。'   ] },
    { v:'20261202b', date:'12月2日', items:[     '『バーベルヒップスラスト』は『ヒップスラスト』と同じ種目として、1つにまとめました。記録も種目カードも、ヒップスラストに集まります',     'ヒップスラストの重さは、バーベルなど加えた重りの重さで入れてください（推定1RMは体重＋加えた重りで計算します）'   ] },
@@ -4198,6 +4199,22 @@ const _detailSM = VIEWS.detail; VIEWS.detail = cur => { const v = _detailSM(cur)
 function plyoEx(e){ return !!e && e.type === 'plyo'; }
 const _rowBestPJ = rowBest; rowBest = function(r, k){ if(plyoEx(EXMAP[r.exId])) return null; return _rowBestPJ(r, k); };
 const _fixRowPJ = fixRow; fixRow = function(x){ x = _fixRowPJ(x); if(x['推定1RM'] !== '' && x['推定1RM'] != null){ const e = EXMAP[String(x['種目ID'] || '')]; if(plyoEx(e)) x = Object.assign({}, x, {'推定1RM': ''}); } return x; };
+
+/* ============ カード未登録の種目一覧（コーチだけ・設定から、2026-12-03） ============
+   その端末で見たときに、カードもイラストも出ない種目を数える。
+   端末で登録したイラスト（db.exImgs）も「ある」扱いにして、本当に何も出ない種目だけを出す。
+   一覧は開くたびに今のデータで数え直すので、登録すれば戻ってきたときには消えている。 */
+function noCardList(){ const imgs = db.exImgs || {}; return EX.filter(e=>!kcForEx(e).length && !BUILTIN_EXIMG[e.id] && !imgs[e.id]); }
+VIEWS.nocard = ()=>{ const L = noCardList(); const byCat = {}; L.forEach(e=>{ (byCat[e.cat] = byCat[e.cat] || []).push(e); });
+  let h = '<p class="sub" style="margin-top:0">全'+L.length+'種目。この端末で、カードもイラストも出ない種目です。種目を押すと、その種目の画面でイラストを登録できます。</p>';
+  if(!L.length) h += '<p class="sub">全部の種目に、カードかイラストがあります。</p>';
+  const keys = Object.keys(CATS).concat(Object.keys(byCat).filter(k=>!(k in CATS)));
+  keys.forEach(k=>{ const items = byCat[k]; if(!items || !items.length) return;
+    h += '<h2>'+esc(CATS[k] || k)+'（'+items.length+'）</h2><ul class="exl">'+items.map(e=>'<li><button type="button" class="rmain" data-go="detail" data-id="'+e.id+'"><strong>'+esc(shortName(e))+'</strong><span class="d">'+(kcNearEx(e).length ? '<span class="tag">近い種目のカードで代用中</span>' : '<span class="tag warn">画像なし</span>')+'</span></button></li>').join('')+'</ul>'; });
+  return { title:'カード未登録の種目', html:h }; };
+const _setNc = VIEWS.settings; VIEWS.settings = (p)=>{ const v = _setNc(p); if(!isCoach()) return v;
+  v.html += '<h2>カードの登録状況（コーチだけ）</h2><button type="button" class="ghost" data-go="nocard">カード未登録の種目（'+noCardList().length+'）</button>';
+  return v; };
 
 </script>
 <script>

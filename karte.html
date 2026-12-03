@@ -136,14 +136,15 @@ function byId(id){ return db.athletes.find(function(a){ return a.id === id; }); 
 /* ============ 大会記録の自動更新（karte-updates/ の取り込み） ============ */
 function extractTimeStr(s){ var m = String(s == null ? '' : s).match(/\d{1,2}:\d{2}\.\d+|\d+\.\d+/); return m ? m[0] : ''; }
 function autoCompId(uid){ var base = 'a' + String(uid).slice(-10).replace(/[^a-zA-Z0-9]/g, ''); var id = base, n = 0; var exists = function(x){ return db.athletes.some(function(a2){ return (a2.comps || []).some(function(c){ return c.id === x; }); }); }; while(exists(id)){ n++; id = base + 'x' + n; } return id; }
-function autoCompFromItem(item){ var nc = { id: autoCompId(item.uid), date: item.date || '', level: item.level || '', name: item.name || '', event: item.event || '', result: item.result || '', memo: item.memo || '', auto: true, uid: item.uid, src: 'seiko', srcUrl: item.sourceUrl || '', batch: item.batch || '' };
+function srcName(src){ return src === 'td' ? 'TDシステム' : src === 'omega' ? 'Omega Timing' : src === 'seiko' ? 'セイコー' : '公式'; }
+function autoCompFromItem(item){ var nc = { id: autoCompId(item.uid), date: item.date || '', level: item.level || '', name: item.name || '', event: item.event || '', result: item.result || '', memo: item.memo || '', auto: true, uid: item.uid, src: item.source || 'seiko', srcUrl: item.sourceUrl || '', batch: item.batch || '' };
   if(item.course) nc.course = item.course;
   if(item.splits && item.splits.length){ nc.splits = item.splits; nc.splitsType = item.splitsType || 'cumulative'; }
   if(item.rt) nc.rt = item.rt;
   return nc; }
 function compLabel(c){ var t = c.result ? (extractTimeStr(c.result) || c.result) : ''; return (c.event || c.name || '記録') + (t ? ' ' + t : ''); }
 function confirmDelComp(c){ var msg = '「' + compLabel(c) + '」を消しますか？消した記録は元に戻せません。'; if(c.auto) msg += '自動で取り込んだ記録は、自動では戻りません。'; return window.confirm(msg); }
-function stashAutoDeleted(a, c){ if(!c || !c.auto || !c.uid) return; ensureAuto(); var it = { uid: c.uid, athlete: a ? a.name : '', date: c.date || '', level: c.level || '', name: c.name || '', event: c.event || '', result: c.result || '', memo: c.memo || '', sourceUrl: c.srcUrl || '', batch: c.batch || '' };
+function stashAutoDeleted(a, c){ if(!c || !c.auto || !c.uid) return; ensureAuto(); var it = { uid: c.uid, athlete: a ? a.name : '', date: c.date || '', level: c.level || '', name: c.name || '', event: c.event || '', result: c.result || '', memo: c.memo || '', source: c.src || '', sourceUrl: c.srcUrl || '', batch: c.batch || '' };
   if(c.course) it.course = c.course;
   if(c.splits && c.splits.length){ it.splits = c.splits; it.splitsType = c.splitsType || 'cumulative'; }
   if(c.rt) it.rt = c.rt;
@@ -279,7 +280,7 @@ function visibleAthletes(){ return db.athletes.filter(function(a){ return !a.hid
 function filteredAthletes(){ return visibleAthletes().filter(function(a){ return (ui.grade === '全て' || String(a.grade) === ui.grade) && (!ui.q || (a.name + (a.kana || '') + (a.event || '')).indexOf(ui.q) >= 0); }); }
 function listHTML(){ var list = filteredAthletes(); var hiddenN = db.athletes.length - visibleAthletes().length;
   var h = '<h1>選手カルテ</h1>';
-  if(db.autoNewCount > 0) h += '<div class="card" style="border-color:#C8102E"><h2>大会記録が自動で ' + db.autoNewCount + '件 追加されました</h2><p class="sub" style="margin:0 0 4px">セイコーの公式リザルトから取り込んだ記録です。内容を確認してください。</p><button type="button" class="cta" id="bAutoBanner">確認する</button></div>';
+  if(db.autoNewCount > 0) h += '<div class="card" style="border-color:#C8102E"><h2>大会記録が自動で ' + db.autoNewCount + '件 追加されました</h2><p class="sub" style="margin:0 0 4px">公式リザルトから取り込んだ記録です。内容を確認してください。</p><button type="button" class="cta" id="bAutoBanner">確認する</button></div>';
   h += '<div class="card"><label class="f" for="fGrade" style="margin-top:2px">学年</label><select id="fGrade">' + GRADE_FILTERS.map(function(g){ return '<option value="' + g + '"' + (ui.grade === g ? ' selected' : '') + '>' + gradeFilterLabel(g) + '</option>'; }).join('') + '</select>'
   + '<label class="f" for="fQ">名前・種目で探す</label><input type="text" id="fQ" placeholder="例：平泳ぎ" value="' + esc(ui.q) + '">'
   + '<button type="button" class="cta" id="bAdd">選手を追加する</button>'
@@ -289,7 +290,7 @@ function listHTML(){ var list = filteredAthletes(); var hiddenN = db.athletes.le
   h += list.map(function(a){ return '<button type="button" class="rowbtn" data-open="' + esc(a.id) + '"><span class="thb" data-photo="' + esc(a.id) + '">' + photoHTML(a) + '</span><span class="rmain"><strong>' + esc(a.name) + '</strong><span class="d">' + gradeLabel(a) + (a.event ? '・' + esc(a.event) : '') + (a.pref ? '・' + esc(a.pref) : '') + '</span><span class="d">' + healthBadge(a) + moodBadge(a) + '</span></span></button>'; }).join('');
   if(hiddenN) h += '<button type="button" class="ghost" id="bHidden">隠した選手（' + hiddenN + '名）を見る・戻す</button>';
   h += '<button type="button" class="ghost" id="bSettings">設定（合言葉・データの出し入れ）</button>'
-  + '<p class="sub">名簿は' + esc(db.srcNote || '手入力') + '。カルテの内容は、この端末の中だけに保存され、外部に送られることはありません。アプリの版：2026-12-03（写真タップ・ベストタイム・削除の確認）</p>';
+  + '<p class="sub">名簿は' + esc(db.srcNote || '手入力') + '。カルテの内容は、この端末の中だけに保存され、外部に送られることはありません。アプリの版：2026-12-03（写真タップ・ベストタイム・削除の確認・TD対応）</p>';
   return h; }
 function selListHTML(){ var list = filteredAthletes(); var n = Object.keys(selSet).length;
   var h = '<div class="bar"><button type="button" class="ghost sm" id="bSelCancel">← やめる</button></div><h1>選手を選ぶ</h1>'
@@ -541,7 +542,7 @@ function autoListHTML(){ ensureAuto(); var groups = {}; var order = [];
   db.athletes.forEach(function(a){ (a.comps || []).forEach(function(c){ if(!c.auto) return; var key = c.batch || ''; if(!groups[key]){ groups[key] = { batch: key, names: [], at: '', items: [] }; order.push(key); } var g = groups[key]; if(c.name && g.names.indexOf(c.name) < 0) g.names.push(c.name); var ap = c.uid && db.autoApplied[c.uid]; if(ap && ap.at && ap.at > g.at) g.at = ap.at; g.items.push({ a: a, c: c }); }); });
   var glist = order.map(function(k){ return groups[k]; }).sort(function(x, y){ if(x.at !== y.at) return x.at < y.at ? 1 : -1; return x.batch < y.batch ? 1 : -1; });
   var h = '<div class="bar"><button type="button" class="ghost sm" id="bBack">← 一覧へ戻る</button></div><h1>自動で追加された記録</h1>'
-  + '<p class="sub">セイコーの公式リザルトから自動で取り込んだ大会記録です。間違いがあれば消せます（消した記録は自動では戻りません）。回ごと取り消すと、その回の記録は今後も追加されません。消した記録は、この画面の下の「消した記録（戻せます）」から戻せます。</p>';
+  + '<p class="sub">公式リザルトから自動で取り込んだ大会記録です。間違いがあれば消せます（消した記録は自動では戻りません）。回ごと取り消すと、その回の記録は今後も追加されません。消した記録は、この画面の下の「消した記録（戻せます）」から戻せます。</p>';
   if(!glist.length) h += '<div class="card"><p class="sub" style="margin:0">自動で追加された記録はまだありません。</p></div>';
   h += glist.map(function(g){ var head = g.names.length ? g.names.join('／') : g.batch;
     return '<div class="card"><h2>' + esc(head) + '</h2><p class="sub" style="margin-top:0">' + (g.batch ? '取り込み：' + esc(g.batch) : '取り込み回不明') + (g.at ? '・追加日：' + esc(g.at) : '') + '・' + g.items.length + '件</p>'
@@ -553,7 +554,7 @@ function autoListHTML(){ ensureAuto(); var groups = {}; var order = [];
   return h; }
 function queueListHTML(){ ensureAuto(); var items = Object.keys(db.autoQueue || {}).map(function(uid){ return db.autoQueue[uid]; });
   var h = '<div class="bar"><button type="button" class="ghost sm" id="bBack">← 一覧へ戻る</button></div><h1>確認待ちの記録</h1>'
-  + '<p class="sub">所属が中京大学・中京大ではなかったため、自動では追加しなかった記録です。本人の記録であれば追加してください。</p>';
+  + '<p class="sub">所属や名前の照合が自動では確定できなかったため、自動では追加しなかった記録です。本人の記録であれば追加してください。</p>';
   if(!items.length) h += '<div class="card"><p class="sub" style="margin:0">確認待ちの記録はありません。</p></div>';
   h += items.map(function(item){ var ath = db.athletes.find(function(a){ return a.name === item.athlete; });
     return '<div class="card"><h2>' + esc(item.athlete || '') + '</h2>'
@@ -565,7 +566,7 @@ function queueListHTML(){ ensureAuto(); var items = Object.keys(db.autoQueue || 
     + '<button type="button" class="ghost sm" data-rejectqueue="' + esc(item.uid) + '">違う（破棄）</button></div>'; }).join('');
   return h; }
 function settingsHTML(){ var qn = Object.keys(db.autoQueue || {}).length; return '<div class="bar"><button type="button" class="ghost sm" id="bBack">← 一覧へ戻る</button></div><h1>設定</h1>'
-  + '<div class="card"><h2>大会記録の自動更新</h2><p class="sub" style="margin-top:0">セイコーの公式リザルトから自動で取り込んだ記録の確認ができます。</p>'
+  + '<div class="card"><h2>大会記録の自動更新</h2><p class="sub" style="margin-top:0">公式リザルトから自動で取り込んだ記録の確認ができます。</p>'
   + '<button type="button" class="ghost sm" id="bAutoList">自動で追加された記録</button>'
   + '<button type="button" class="ghost sm" id="bQueueList">確認待ちの記録' + (qn ? '（' + qn + '件）' : '') + '</button></div>'
   + '<div class="card"><h2>合言葉（簡易ロック）</h2><p class="sub" style="margin-top:0">' + (db.lockHash ? '合言葉が設定されています。アプリを開くときに必要です。' : '合言葉はまだ設定されていません。端末を他の人が開くことがある場合は、設定をおすすめします。') + '</p>'
@@ -589,7 +590,7 @@ function bind(){ var app = document.getElementById('app');
   app.querySelectorAll('[data-delauto]').forEach(function(b){ b.addEventListener('click', function(){ var a2 = byId(b.dataset.ath); if(!a2) return; var c = (a2.comps || []).find(function(x){ return x.id === b.dataset.delauto; }); if(!c) return; if(!confirmDelComp(c)) return; stashAutoDeleted(a2, c); a2.comps = (a2.comps || []).filter(function(x){ return x.id !== b.dataset.delauto; }); save(); say('消しました（自動では戻りません）'); render(); }); });
   app.querySelectorAll('[data-restoreauto]').forEach(function(b){ b.addEventListener('click', function(){ var uid = b.dataset.restoreauto; ensureAuto(); var item = db.autoDeleted[uid]; if(!item) return; var ath = db.athletes.find(function(a2){ return a2.name === item.athlete; }); if(!ath) return; ath.comps = ath.comps || []; if(!ath.comps.some(function(c){ return c.auto && c.uid === uid; })) ath.comps.push(autoCompFromItem(item)); delete db.autoDeleted[uid]; save(); say('記録を戻しました'); render(); }); });
   app.querySelectorAll('[data-revokebatch]').forEach(function(b){ b.addEventListener('click', function(){ var batch = b.dataset.revokebatch || ''; var uids = []; db.athletes.forEach(function(a2){ (a2.comps || []).forEach(function(c){ if(c.auto && (c.batch || '') === batch && c.uid) uids.push(c.uid); }); }); if(!uids.length) return; if(!window.confirm('この回の自動記録（' + uids.length + '件）をすべて取り消しますか？取り消した記録は今後も自動では追加されません。')) return; db.athletes.forEach(function(a2){ a2.comps = (a2.comps || []).filter(function(c){ return !(c.auto && (c.batch || '') === batch); }); }); uids.forEach(function(uid){ delete db.autoApplied[uid]; db.autoDecided[uid] = 'revoked'; }); ensureAuto(); Object.keys(db.autoDeleted).forEach(function(uid){ var it = db.autoDeleted[uid]; if(it && (it.batch || '') === batch){ delete db.autoDeleted[uid]; delete db.autoApplied[uid]; db.autoDecided[uid] = 'revoked'; } }); save(); say('取り消しました'); render(); }); });
-  app.querySelectorAll('[data-acceptqueue]').forEach(function(b){ b.addEventListener('click', function(){ var uid = b.dataset.acceptqueue; var item = db.autoQueue && db.autoQueue[uid]; if(!item) return; var ath = db.athletes.find(function(a2){ return a2.name === item.athlete; }); if(!ath) return; ath.comps = ath.comps || []; var nc2 = { id: autoCompId(uid), date: item.date || '', level: item.level || '', name: item.name || '', event: item.event || '', result: item.result || '', memo: item.memo || '出典：セイコー公式リザルト（確認待ちから追加）', auto: true, uid: uid, src: 'seiko', srcUrl: item.sourceUrl || '', batch: item.batch || '' }; if(item.course) nc2.course = item.course; if(item.splits && item.splits.length){ nc2.splits = item.splits; nc2.splitsType = item.splitsType || 'cumulative'; } if(item.rt) nc2.rt = item.rt; ath.comps.push(nc2); db.autoApplied[uid] = { batch: item.batch || '', at: todayStr() }; db.autoDecided[uid] = 'accepted'; delete db.autoQueue[uid]; save(); say('記録を追加しました'); render(); }); });
+  app.querySelectorAll('[data-acceptqueue]').forEach(function(b){ b.addEventListener('click', function(){ var uid = b.dataset.acceptqueue; var item = db.autoQueue && db.autoQueue[uid]; if(!item) return; var ath = db.athletes.find(function(a2){ return a2.name === item.athlete; }); if(!ath) return; ath.comps = ath.comps || []; var nc2 = { id: autoCompId(uid), date: item.date || '', level: item.level || '', name: item.name || '', event: item.event || '', result: item.result || '', memo: item.memo || ('出典：' + srcName(item.source) + '公式リザルト（確認待ちから追加）'), auto: true, uid: uid, src: item.source || 'seiko', srcUrl: item.sourceUrl || '', batch: item.batch || '' }; if(item.course) nc2.course = item.course; if(item.splits && item.splits.length){ nc2.splits = item.splits; nc2.splitsType = item.splitsType || 'cumulative'; } if(item.rt) nc2.rt = item.rt; ath.comps.push(nc2); db.autoApplied[uid] = { batch: item.batch || '', at: todayStr() }; db.autoDecided[uid] = 'accepted'; delete db.autoQueue[uid]; save(); say('記録を追加しました'); render(); }); });
   app.querySelectorAll('[data-rejectqueue]').forEach(function(b){ b.addEventListener('click', function(){ var uid = b.dataset.rejectqueue; if(db.autoQueue && db.autoQueue[uid]){ db.autoDecided[uid] = 'rejected'; delete db.autoQueue[uid]; save(); say('破棄しました'); render(); } }); });
   var bSelMode = document.getElementById('bSelMode'); if(bSelMode) bSelMode.addEventListener('click', function(){ selSet = {}; ui.view = 'sel'; render(); });
   var bSelCancel = document.getElementById('bSelCancel'); if(bSelCancel) bSelCancel.addEventListener('click', function(){ selSet = {}; ui.view = 'list'; render(); });

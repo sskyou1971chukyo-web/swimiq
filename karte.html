@@ -92,6 +92,14 @@ table.kv td{padding:4px 0;white-space:pre-wrap}
 .btchev{color:#5D6874;font-weight:800;font-size:1.05rem;line-height:1;flex:none}
 .entry.flash{animation:btflash 1.8s ease-out}
 @keyframes btflash{0%{background:#FBD9DE}100%{background:transparent}}
+details.sec{padding:0}
+details.sec>summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:8px;padding:12px;min-height:52px}
+details.sec>summary::-webkit-details-marker{display:none}
+details.sec>summary h2{margin:0}
+.secsum{margin-left:auto;color:#5D6874;font-size:.82rem;font-weight:700;white-space:nowrap}
+.secchev{color:#C8102E;font-weight:800;font-size:1.25rem;line-height:1;flex:none;transition:transform .15s}
+details.sec[open ]>summary .secchev{transform:rotate(90deg)}
+.secbody{padding:0 12px 12px}
 </style></head><body>
 <div id="brand">SWIMIQ <span class="pill">KARTE</span><a href="https://sskyou1971chukyo-web.github.io/swimiq/strength.html">筋力アプリへ</a></div>
 <main id="app"></main>
@@ -153,6 +161,7 @@ function hashPw(s){ var h = 0x811c9dc5; for(var i = 0; i < s.length; i++){ h ^= 
 var ui = { view:'list', grade:'全て', q:'', id:null };
 var compOpen = {};
 var meetOpen = {};
+var secOpen = {};
 function byId(id){ return db.athletes.find(function(a){ return a.id === id; }); }
 /* ============ 大会記録の自動更新（karte-updates/ の取り込み） ============ */
 function extractTimeStr(s){ var m = String(s == null ? '' : s).match(/\d{1,2}:\d{2}\.\d+|\d+\.\d+/); return m ? m[0] : ''; }
@@ -308,19 +317,19 @@ function listHTML(){ var list = filteredAthletes(); var hiddenN = db.athletes.le
   + '<button type="button" class="ghost" id="bSelMode">選手を選ぶ（隠す・消す）</button></div>'
   + '<p class="sub">' + list.length + '名（全' + visibleAthletes().length + '名）</p>';
   if(!list.length) h += '<div class="card"><p class="sub" style="margin:0">この条件の選手はいません。</p></div>';
-  h += list.map(function(a){ return '<button type="button" class="rowbtn" data-open="' + esc(a.id) + '"><span class="thb" data-photo="' + esc(a.id) + '">' + photoHTML(a) + '</span><span class="rmain"><strong>' + esc(a.name) + '</strong><span class="d">' + gradeLabel(a) + (a.event ? '・' + esc(a.event) : '') + (a.pref ? '・' + esc(a.pref) : '') + '</span><span class="d">' + healthBadge(a) + moodBadge(a) + '</span></span></button>'; }).join('');
+  h += list.map(function(a){ var badges = healthBadge(a) + moodBadge(a); return '<button type="button" class="rowbtn" data-open="' + esc(a.id) + '"><span class="thb" data-photo="' + esc(a.id) + '">' + photoHTML(a) + '</span><span class="rmain"><strong>' + esc(a.name) + '</strong><span class="d">' + gradeLabel(a) + (a.event ? '・' + esc(a.event) : '') + '</span>' + (badges ? '<span class="d">' + badges + '</span>' : '') + '</span></button>'; }).join('');
   if(hiddenN) h += '<button type="button" class="ghost" id="bHidden">隠した選手（' + hiddenN + '名）を見る・戻す</button>';
   h += '<button type="button" class="ghost" id="bSettings">設定（合言葉・データの出し入れ）</button>'
-  + '<p class="sub">名簿は' + esc(db.srcNote || '手入力') + '。カルテの内容は、この端末の中だけに保存され、外部に送られることはありません。アプリの版：2026-12-03（写真タップ・ベストタイム・削除の確認・TD対応・名指し選手追加・予選決勝ベスト・WAポイント・ベストから試合へジャンプ）</p>';
+  + '<p class="sub">カルテの内容は、この端末の中だけに保存されます。アプリの版：2026-12-03（写真タップ・ベストタイム・削除の確認・TD対応・名指し選手追加・予選決勝ベスト・WAポイント・ベストから試合へジャンプ・世界トップ比較・見やすさ改善）</p>';
   return h; }
 function selListHTML(){ var list = filteredAthletes(); var n = Object.keys(selSet).length;
   var h = '<div class="bar"><button type="button" class="ghost sm" id="bSelCancel">← やめる</button></div><h1>選手を選ぶ</h1>'
-  + '<p class="sub">学年や検索で絞り込んでから選ぶと、まとめて操作できます。「隠す」はデータが残り、あとから戻せます。「消す」は元に戻せません。</p>'
+  + '<p class="sub">「隠す」はあとから戻せます。「消す」は元に戻せません。</p>'
   + '<div class="card"><label class="f" for="fGrade" style="margin-top:2px">学年</label><select id="fGrade">' + GRADE_FILTERS.map(function(g){ return '<option value="' + g + '"' + (ui.grade === g ? ' selected' : '') + '>' + gradeFilterLabel(g) + '</option>'; }).join('') + '</select>'
   + '<label class="f" for="fQ">名前・種目で探す</label><input type="text" id="fQ" placeholder="例：平泳ぎ" value="' + esc(ui.q) + '">'
   + '<p class="sub">' + n + '名を選択中（表示中 ' + list.length + '名）</p>'
   + '<button type="button" class="ghost sm" id="bSelAll">表示中の全員を選ぶ／外す</button></div>'
-  + list.map(function(a){ var on = !!selSet[a.id]; return '<button type="button" class="rowbtn" data-sel="' + esc(a.id) + '" aria-pressed="' + on + '"><span class="selbox' + (on ? ' on' : '') + '">' + (on ? '✓' : '') + '</span><span class="rmain"><strong>' + esc(a.name) + '</strong><span class="d">' + gradeLabel(a) + (a.event ? '・' + esc(a.event) : '') + (a.pref ? '・' + esc(a.pref) : '') + '</span></span></button>'; }).join('')
+  + list.map(function(a){ var on = !!selSet[a.id]; return '<button type="button" class="rowbtn" data-sel="' + esc(a.id) + '" aria-pressed="' + on + '"><span class="selbox' + (on ? ' on' : '') + '">' + (on ? '✓' : '') + '</span><span class="rmain"><strong>' + esc(a.name) + '</strong><span class="d">' + gradeLabel(a) + (a.event ? '・' + esc(a.event) : '') + '</span></span></button>'; }).join('')
   + '<div class="selspacer"></div>'
   + '<div class="selbar"><span class="cnt">' + n + '名を選択中</span><button type="button" id="bHideSel">隠す（' + n + '名）</button><button type="button" class="del" id="bDelSel">消す（' + n + '名）</button></div>';
   return h; }
@@ -328,9 +337,11 @@ function hiddenHTML(){ var list = db.athletes.filter(function(a){ return a.hidde
   var h = '<div class="bar"><button type="button" class="ghost sm" id="bBack">← 一覧へ戻る</button></div><h1>隠した選手</h1>'
   + '<p class="sub">隠した選手は一覧に出ません。データは残っています。</p>';
   if(!list.length) h += '<div class="card"><p class="sub" style="margin:0">隠した選手はいません。</p></div>';
-  h += list.map(function(a){ return '<div class="rowbtn"><span class="thb">' + photoHTML(a) + '</span><span class="rmain"><strong>' + esc(a.name) + '</strong><span class="d">' + gradeLabel(a) + (a.pref ? '・' + esc(a.pref) : '') + '</span></span><button type="button" class="ghost sm" data-unhide="' + esc(a.id) + '">表示に戻す</button><button type="button" class="ghost sm" data-delhidden="' + esc(a.id) + '" style="color:#8F0B21;border-color:#C8102E">消す</button></div>'; }).join('');
+  h += list.map(function(a){ return '<div class="rowbtn"><span class="thb">' + photoHTML(a) + '</span><span class="rmain"><strong>' + esc(a.name) + '</strong><span class="d">' + gradeLabel(a) + '</span></span><button type="button" class="ghost sm" data-unhide="' + esc(a.id) + '">表示に戻す</button><button type="button" class="ghost sm" data-delhidden="' + esc(a.id) + '" style="color:#8F0B21;border-color:#C8102E">消す</button></div>'; }).join('');
   return h; }
 function kv(label, val){ return val ? '<tr><th>' + esc(label) + '</th><td>' + esc(val) + '</td></tr>' : ''; }
+function secHTML(key, title, secsum, body, defaultOpen){ var open = (key in secOpen) ? !!secOpen[key] : !!defaultOpen;
+  return '<details class="card sec" data-sec="' + esc(key) + '"' + (open ? ' open' : '') + '><summary><h2>' + esc(title) + '</h2>' + (secsum ? '<span class="secsum">' + esc(secsum) + '</span>' : '') + '<span class="secchev">›</span></summary><div class="secbody">' + body + '</div></details>'; }
 function timeToCs(s){ var m = String(s == null ? '' : s).match(/^(?:(\d+):)?(\d{1,2})\.(\d{2})$/); if(!m) return null; return (Number(m[1] || 0) * 60 + Number(m[2])) * 100 + Number(m[3]); }
 function csToTime(cs){ if(cs == null || isNaN(cs)) return ''; var m = Math.floor(cs / 6000), r = cs % 6000, sec = Math.floor(r / 100), c = r % 100; var cc = (c < 10 ? '0' : '') + c; if(m > 0){ var ss = (sec < 10 ? '0' : '') + sec; return m + ':' + ss + '.' + cc; } return sec + '.' + cc; }
 var ROUND_WORDS = ['決勝スイムオフ', 'スイムオフ', 'タイム決勝', '準決勝', 'B決勝', '予選', '決勝'];
@@ -352,6 +363,78 @@ function lapRowsHTML(c){ if(!c.splits || !c.splits.length) return '';
   var rows = pts.map(function(p, i){ var lap = p - (i ? pts[i - 1] : 0); var at = step ? (step * (i + 1)) + 'm' : '区間' + (i + 1); var isFin = (i === pts.length - 1) && pts.length > cum.length; return '<tr><th>' + at + (isFin ? '（ゴール）' : '') + '</th><td>ラップ ' + csToTime(lap) + '　累計 ' + csToTime(p) + '</td></tr>'; }).join('');
   var rtRow = c.rt ? '<tr><th>リアクションタイム：</th><td>' + esc(c.rt) + '</td></tr>' : '';
   return '<table class="kv">' + rtRow + rows + '</table>'; }
+/* ============ 世界トップと比較（karte-updates/ref-races.json） ============ */
+var REF_RACES = null;
+function loadRefRaces(){ try{
+  if(typeof fetch === 'undefined' || !fetch) return Promise.resolve(false);
+  var proto = ''; try{ proto = window.location.protocol; }catch(e){}
+  if(proto !== 'http:' && proto !== 'https:') return Promise.resolve(false);
+  return fetch('karte-updates/ref-races.json', { cache: 'no-store' }).then(function(r){ if(!r || !r.ok) throw new Error('ref'); return r.json(); }).then(function(data){
+    if(data && Array.isArray(data.races)){ REF_RACES = data.races; if(ui.view === 'detail') render(); return true; }
+    return false;
+  }).catch(function(){ return false; });
+}catch(e){ return Promise.resolve(false); } }
+function refRaceFor(a, c){ if(!REF_RACES || !REF_RACES.length) return null;
+  if(!c.splits || !c.splits.length) return null;
+  if(c.splitsType && c.splitsType !== 'cumulative') return null;
+  if(isRelayComp(c)) return null;
+  var sd = compStrokeDist(c); if(!sd) return null;
+  var course = compCourse(c); if(!course) return null;
+  var sex = (a && a.sex) || '';
+  if(!sex){ var b = compBaseEvent(c.event); if(b.indexOf('女子') === 0) sex = '女'; else if(b.indexOf('男子') === 0) sex = '男'; }
+  if(!sex) return null;
+  for(var i = 0; i < REF_RACES.length; i++){ var r = REF_RACES[i];
+    if(r && r.sex === sex && r.stroke === sd.stroke && Number(r.distance) === sd.dist && r.course === course) return r; }
+  return null; }
+function splitMapAthlete(c, dist){ var cum = c.splits.map(timeToCs);
+  if(cum.some(function(v){ return v == null; })) return null;
+  var pts = cum.slice();
+  var fin = timeToCs(extractTimeStr(c.result));
+  if(fin != null && fin > pts[pts.length - 1]) pts.push(fin);
+  if(!pts.length || !dist || dist % pts.length !== 0) return null;
+  var step = dist / pts.length, map = {};
+  pts.forEach(function(p, i){ map[step * (i + 1)] = p; });
+  return map; }
+function splitMapRef(r){ if(!r.splits || !r.splits.length) return null;
+  var dist = Number(r.distance);
+  if(!dist || dist % r.splits.length !== 0) return null;
+  var step = dist / r.splits.length, map = {}, bad = false;
+  r.splits.forEach(function(s, i){ var v = Number(s); if(isNaN(v)) bad = true; else map[step * (i + 1)] = Math.round(v * 100); });
+  return bad ? null : map; }
+function fmtDiffCs(cs){ var sign = cs > 0 ? '+' : (cs < 0 ? '−' : '±'); return sign + (Math.abs(cs) / 100).toFixed(2); }
+function refCompareHTML(a, c){ var r = refRaceFor(a, c); if(!r) return '';
+  var sd = compStrokeDist(c);
+  var am = splitMapAthlete(c, sd.dist), rm = splitMapRef(r);
+  if(!am || !rm) return '';
+  var grid = Object.keys(am).map(Number).filter(function(d){ return rm[d] != null; }).sort(function(x, y){ return x - y; });
+  if(!grid.length) return '';
+  var dist = sd.dist;
+  var thS = 'text-align:left;color:#5D6874;font-weight:700;padding:4px 6px 4px 0;white-space:nowrap';
+  var tdS = 'text-align:right;padding:4px 6px';
+  var tdL = 'text-align:right;padding:4px 0 4px 6px';
+  var head = '<tr><th style="' + thS + '">区間</th><th style="text-align:right;color:#5D6874;padding:4px 6px">本人</th><th style="text-align:right;color:#5D6874;padding:4px 6px">世界トップ</th><th style="text-align:right;color:#5D6874;padding:4px 0 4px 6px">差</th></tr>';
+  var h = '<div class="refcmp"><div class="sub" style="color:#10151B;margin-top:10px"><strong>世界トップと比較</strong></div>';
+  h += '<div class="sub" style="color:#10151B">' + esc(r.refName) + '（' + esc(r.refNat) + '）　' + esc(r.meet) + '　' + esc(r.date) + '　決勝 ' + esc(r.time) + '</div>';
+  h += '<div class="sub" style="color:#10151B;margin-top:4px">累計タイム</div><table style="width:100%;border-collapse:collapse;font-size:.92rem">' + head
+    + grid.map(function(d){ return '<tr><th style="' + thS + '">' + d + 'm' + (d === dist ? '（ゴール）' : '') + '</th><td style="' + tdS + '">' + csToTime(am[d]) + '</td><td style="' + tdS + '">' + csToTime(rm[d]) + '</td><td style="' + tdL + '">' + fmtDiffCs(am[d] - rm[d]) + '</td></tr>'; }).join('') + '</table>';
+  var prev = 0, maxSeg = null;
+  var segRows = grid.map(function(d){ var aSeg = am[d] - (prev ? am[prev] : 0), rSeg = rm[d] - (prev ? rm[prev] : 0), diff = aSeg - rSeg;
+    var label = prev + '–' + d + 'm';
+    if(!maxSeg || diff > maxSeg.diff) maxSeg = { label: label, diff: diff };
+    prev = d;
+    return '<tr><th style="' + thS + '">' + label + '</th><td style="' + tdS + '">' + csToTime(aSeg) + '</td><td style="' + tdS + '">' + csToTime(rSeg) + '</td><td style="' + tdL + '">' + fmtDiffCs(diff) + '</td></tr>'; }).join('');
+  h += '<div class="sub" style="color:#10151B;margin-top:4px">区間タイム</div><table style="width:100%;border-collapse:collapse;font-size:.92rem">' + head + segRows + '</table>';
+  var aRt = (c.rt != null && c.rt !== '') ? parseFloat(c.rt) : null;
+  var rRt = (r.rt != null && r.rt !== '') ? Number(r.rt) : null;
+  if(aRt != null && !isNaN(aRt) && rRt != null && !isNaN(rRt)){ var rd = aRt - rRt; var rs = (rd > 0 ? '+' : (rd < 0 ? '−' : '±')) + Math.abs(rd).toFixed(2);
+    h += '<table class="kv" style="margin-top:4px"><tr><th>リアクションタイム：</th><td>本人 ' + aRt.toFixed(2) + '　世界トップ ' + rRt.toFixed(2) + '（差 ' + rs + '）</td></tr></table>'; }
+  var totalDiff = (am[dist] != null && rm[dist] != null) ? am[dist] - rm[dist] : null;
+  var sum;
+  if(totalDiff != null && totalDiff < 0) sum = '合計タイムでは世界トップを上回っています（' + fmtDiffCs(totalDiff) + '秒）。' + (maxSeg && maxSeg.diff > 0 ? '一番差が開いた区間：' + maxSeg.label + '（' + fmtDiffCs(maxSeg.diff) + '秒）' : '');
+  else if(maxSeg && maxSeg.diff > 0) sum = '一番差が開いた区間：' + maxSeg.label + '（' + fmtDiffCs(maxSeg.diff) + '秒）';
+  else sum = '全区間で世界トップと互角です。';
+  h += '<div class="sub" style="color:#10151B;margin-top:4px">' + sum + '</div>';
+  return h + '</div>'; }
 var progMode = {};
 function progCourses(a, c){ var base = compBaseEvent(c.event);
   var all = (a.comps || []).filter(function(x){ return compBaseEvent(x.event) === base; });
@@ -466,6 +549,7 @@ function compDetailHTML(a, c){ var h = '<div class="compdetail">';
   if(c.splits && c.splits.length) h += '<div class="sub" style="color:#10151B;margin-top:4px"><strong>ラップ</strong></div>' + lapRowsHTML(c);
   else if(c.rt) h += '<table class="kv"><tr><th>リアクションタイム：</th><td>' + esc(c.rt) + '</td></tr></table><div class="sub">この記録にラップはありません。</div>';
   else h += '<div class="sub">この記録にラップはありません。</div>';
+  h += refCompareHTML(a, c);
   h += progressGraphHTML(a, c);
   h += progressHTML(a, c);
   return h + '</div>'; }
@@ -501,36 +585,44 @@ function detailHTML(a){ if(!a) return '<p class="sub">選手が見つかりま�
   + '<div class="card">' + (dispPhoto(a) ? '<img class="bigimg" src="' + dispPhoto(a) + '" alt="">' : '<div class="bigph">' + esc((a.name || '?').slice(0, 1)) + '</div>')
   + '<h1 style="text-align:center">' + esc(a.name) + '</h1>'
   + '<p style="text-align:center;margin:0 0 4px"><span class="chip">' + gradeLabelFull(a) + '</span>' + (a.event ? ' <span class="chip">' + esc(a.event) + '</span>' : '') + healthBadge(a) + moodBadge(a) + '</p></div>'
-  + bestTimesHTML(a)
-  + '<div class="card"><h2>アドバイス</h2>' + adviceFor(a).map(function(x){ return '<div class="adv"><strong>' + x.t + '</strong>' + x.b + '<div class="tag">' + esc(x.tag) + '／スポーツ心理学の考え方から</div></div>'; }).join('') + '</div>'
-  + '<div class="card"><h2>基本情報</h2><table class="kv">'
+  + bestTimesHTML(a);
+  var basicBody = '<table class="kv">'
   + kv('ふりがな', a.kana) + kv('生年月日', a.birth ? a.birth.replace(/-/g, '/') + (age !== '' ? '（' + age + '歳）' : '') : '') + kv('性別', a.sex) + kv('出身県', a.pref) + kv('出身高校', a.school) + kv('出身所属', a.club) + kv('専門種目', a.event) + kv('長所', a.strong) + kv('好きな言葉（座右の銘）', a.motto) + kv('嫌いな言葉', a.hate) + kv('性格メモ', a.personality) + kv('目標', a.goal)
-  + '</table><button type="button" class="ghost sm" id="bEdit">基本情報を直す・写真を登録する</button></div>'
-  + '<div class="card"><h2>大会記録</h2>'
-  + ((a.comps || []).length ? meetGroups(a).map(function(g){ return meetGroupHTML(a, g); }).join('') : '<p class="sub" style="margin:0">まだ記録がありません。世界大会・アジア大会・国内大会・記録会など、すべての大会を記録できます。</p>')
-  + '<button type="button" class="ghost sm" id="bCompAdd">大会記録を追加する</button></div>'
-  + '<div class="card"><h2>怪我・疾病</h2>'
-  + ((a.health || []).length ? a.health.slice().sort(function(x, y){ return x.date < y.date ? 1 : -1; }).map(function(x){ return '<div class="entry"><div class="hd"><span class="chip">' + esc(x.kind) + '</span><strong>' + esc(x.name) + '</strong><span class="badge' + (x.status === '完治' ? '' : ' warn') + '">' + esc(x.status) + '</span><span class="dt">' + esc(x.date) + '</span><button type="button" class="ghost sm del" data-delhealth="' + esc(x.id) + '">消す</button></div>' + (x.memo ? '<div class="sub">' + esc(x.memo) + '</div>' : '') + '</div>'; }).join('') : '<p class="sub" style="margin:0">まだ記録がありません。</p>')
-  + '<button type="button" class="ghost sm" id="bHealthAdd">怪我・疾病を追加する</button></div>'
-  + wordCardHTML(a)
-  + psychCardHTML(a)
-  + '<button type="button" class="ghost" id="bDel">この選手を消す</button>';
+  + '</table><button type="button" class="ghost sm" id="bEdit">基本情報を直す・写真を登録する</button>';
+  h += secHTML('basic', '基本情報', '', basicBody, true);
+  var comps = a.comps || [];
+  var latestComp = ''; comps.forEach(function(c){ if(c.date && c.date > latestComp) latestComp = c.date; });
+  var compsBody = (comps.length ? meetGroups(a).map(function(g){ return meetGroupHTML(a, g); }).join('') : '<p class="sub" style="margin:0">まだ記録がありません。</p>')
+  + '<button type="button" class="ghost sm" id="bCompAdd">大会記録を追加する</button>';
+  h += secHTML('comps', '大会記録', comps.length ? comps.length + '件' + (latestComp ? '・最新 ' + md(latestComp) : '') : '', compsBody, false);
+  var health = a.health || []; var actN = activeHealth(a).length;
+  var healthBody = (health.length ? health.slice().sort(function(x, y){ return x.date < y.date ? 1 : -1; }).map(function(x){ return '<div class="entry"><div class="hd"><span class="chip">' + esc(x.kind) + '</span><strong>' + esc(x.name) + '</strong><span class="badge' + (x.status === '完治' ? '' : ' warn') + '">' + esc(x.status) + '</span><span class="dt">' + esc(x.date) + '</span><button type="button" class="ghost sm del" data-delhealth="' + esc(x.id) + '">消す</button></div>' + (x.memo ? '<div class="sub">' + esc(x.memo) + '</div>' : '') + '</div>'; }).join('') : '<p class="sub" style="margin:0">まだ記録がありません。</p>')
+  + '<button type="button" class="ghost sm" id="bHealthAdd">怪我・疾病を追加する</button>';
+  h += secHTML('health', '怪我・疾病', actN ? '対応中 ' + actN + '件' : (health.length ? health.length + '件' : ''), healthBody, false);
+  var words = a.words || [];
+  h += secHTML('words', '選手の言葉', words.length ? words.length + '件' : '', wordBodyHTML(a), false);
+  var lm2 = latestMood(a);
+  h += secHTML('psych', '心理チェック', lm2 ? moodBand(lm2.total).name : (a.traits ? '性格傾向 実施済み' : ''), psychBodyHTML(a), false);
+  var advs = adviceFor(a);
+  var advBody = advs.map(function(x){ return '<div class="adv"><strong>' + x.t + '</strong>' + x.b + '<div class="tag">' + esc(x.tag) + '／スポーツ心理学の考え方から</div></div>'; }).join('');
+  h += secHTML('advice', 'アドバイス', advs.length + '件', advBody, false);
+  h += '<button type="button" class="ghost" id="bDel">この選手を消す</button>';
   return h; }
-function wordCardHTML(a){ var wt = wordTendency(a); var max = 1; WORD_GROUPS.forEach(function(g){ max = Math.max(max, wt.counts[g.k]); });
-  var h = '<div class="card"><h2>選手の言葉</h2>';
-  if(wt.total){ h += '<p class="sub" style="margin-top:0">言葉の傾向（全' + wt.total + '件から数えた目安です）</p>' + WORD_GROUPS.map(function(g){ return '<div class="sub" style="color:#10151B">' + esc(g.name) + '：' + wt.counts[g.k] + '件' + (wt.recent[g.k] ? '（最近30日 ' + wt.recent[g.k] + '件）' : '') + '</div><div class="meter"><i style="width:' + Math.round(wt.counts[g.k] / max * 100) + '%"></i></div>'; }).join(''); }
-  else h += '<p class="sub" style="margin:0 0 6px">選手が話した言葉を記録すると、言葉の傾向（前向き・不安・疲労・仲間・目標）が見えるようになります。傾向は目安で、性格を決めつけるものではありません。</p>';
+function wordBodyHTML(a){ var wt = wordTendency(a); var max = 1; WORD_GROUPS.forEach(function(g){ max = Math.max(max, wt.counts[g.k]); });
+  var h = '';
+  if(wt.total){ h += '<p class="sub" style="margin-top:0">言葉の傾向（全' + wt.total + '件・目安）</p>' + WORD_GROUPS.map(function(g){ return '<div class="sub" style="color:#10151B">' + esc(g.name) + '：' + wt.counts[g.k] + '件' + (wt.recent[g.k] ? '（最近30日 ' + wt.recent[g.k] + '件）' : '') + '</div><div class="meter"><i style="width:' + Math.round(wt.counts[g.k] / max * 100) + '%"></i></div>'; }).join(''); }
+  else h += '<p class="sub" style="margin:0 0 6px">言葉を記録すると、傾向が見えるようになります。</p>';
   h += (a.words || []).slice().sort(function(x, y){ return x.date < y.date ? 1 : -1; }).slice(0, 10).map(function(wd){ return '<div class="entry"><div class="hd"><span class="dt">' + esc(wd.date) + '</span><button type="button" class="ghost sm del" data-delword="' + esc(wd.id) + '">消す</button></div><div style="white-space:pre-wrap">' + esc(wd.text) + '</div></div>'; }).join('')
-  + '<button type="button" class="ghost sm" id="bWordAdd">選手の言葉を追加する</button></div>';
+  + '<button type="button" class="ghost sm" id="bWordAdd">選手の言葉を追加する</button>';
   return h; }
-function psychCardHTML(a){ var h = '<div class="card"><h2>心理チェック</h2>';
+function psychBodyHTML(a){ var h = '';
   if(a.traits){ h += '<p class="sub" style="margin-top:0">性格傾向（' + esc(a.traits.at) + '実施）</p>' + TRAITS.map(function(t){ var v = a.traits.scores[t.k]; return '<div class="sub" style="color:#10151B">' + esc(t.name) + '：' + traitBand(v) + '（' + v + '/10）</div><div class="meter"><i style="width:' + v * 10 + '%"></i></div><p class="sub" style="margin:0 0 8px">' + esc(traitBand(v) === '高め' ? t.hi : traitBand(v) === '低め' ? t.lo : '場面によって両方の顔が出るタイプ。状況に合わせて使い分けられると強みになる。') + '</p>'; }).join(''); }
-  else h += '<p class="sub" style="margin:0 0 6px">性格傾向チェック（10問）を受けると、5つの傾向と合わせた関わり方が出ます。傾向は目安で、その人を決めつけるものではありません。</p>';
+  else h += '<p class="sub" style="margin:0 0 6px">性格傾向チェック（10問）で5つの傾向が見えます。傾向は目安です。</p>';
   h += '<button type="button" class="ghost sm" id="bQuiz">性格傾向チェックを受ける</button>';
   var lm = latestMood(a);
-  if(lm){ var b = moodBand(lm.total); h += '<p class="sub" style="margin:10px 0 0">こころの状態チェック（' + esc(lm.at) + '実施）：<strong style="color:#10151B">' + esc(b.name) + '</strong>（' + lm.total + '/24点）</p><p class="sub" style="margin:4px 0 8px">' + esc(b.note) + '</p>'; }
-  else h += '<p class="sub" style="margin:10px 0 6px">こころの状態チェック（6問・過去30日の様子）は、負担のサインを早めに知るための目安です。診断ではありません。</p>';
-  h += '<button type="button" class="ghost sm" id="bMood">こころの状態チェックを受ける</button></div>';
+  if(lm){ var b = moodBand(lm.total); h += '<p class="sub" style="margin:10px 0 0">こころの状態チェック（' + esc(lm.at) + '実施）：<strong style="color:#10151B">' + esc(b.name) + '</strong>（' + lm.total + '/24点）</p><p class="sub" style="margin:4px 0 8px">' + esc(b.note) + '</p><p class="sub" style="margin:0 0 8px">※このチェックは診断ではありません。</p>'; }
+  else h += '<p class="sub" style="margin:10px 0 6px">こころの状態チェック（6問）：過去30日の負担の目安です。診断ではありません。</p>';
+  h += '<button type="button" class="ghost sm" id="bMood">こころの状態チェックを受ける</button>';
   return h; }
 function editHTML(a){ var isNew = !a; a = a || blankAthlete({ grade: 1 });
   return '<div class="bar"><button type="button" class="ghost sm" id="bCancel">← 戻る</button></div><h1>' + (isNew ? '選手を追加' : '基本情報を直す') + '</h1>'
@@ -569,19 +661,19 @@ function healthFormHTML(a){ if(!a) return '<p class="sub">選手が見つかり�
   + '<button type="button" class="cta" id="bHealthSave">追加する</button></div>'; }
 function wordFormHTML(a){ if(!a) return '<p class="sub">選手が見つかりません。</p>';
   return '<div class="bar"><button type="button" class="ghost sm" id="bCancel2">← カルテへ戻る</button></div><h1>選手の言葉を追加</h1>'
-  + '<div class="card"><p class="sub" style="margin-top:0">選手が話した言葉を、そのまま記録してください。言葉の傾向を見る材料になります。</p>'
+  + '<div class="card"><p class="sub" style="margin-top:0">選手が話した言葉を、そのまま記録してください。</p>'
   + '<label class="f" for="wDate">日付</label><input type="date" id="wDate" value="' + todayStr() + '">'
   + '<label class="f" for="wText">言葉</label><textarea id="wText" placeholder="例：最近、練習がしんどいけど、インカレでは絶対に決勝に残りたい"></textarea>'
   + '<button type="button" class="cta" id="bWordSave">追加する</button></div>'; }
 function quizHTML(a){ if(!a) return '<p class="sub">選手が見つかりません。</p>';
   var labels = ['まったく違う','あまりそうでない','どちらでもない','ややそうだ','まったくそうだ'];
   return '<div class="bar"><button type="button" class="ghost sm" id="bCancel2">← カルテへ戻る</button></div><h1>性格傾向チェック</h1>'
-  + '<p class="sub">' + esc(a.name) + 'さんの、いつもの様子に一番近いものを選んでください（10問）。結果は傾向の目安で、その人を決めつけるものではありません。</p>'
+  + '<p class="sub">' + esc(a.name) + 'さんの様子に一番近いものを選んでください（10問・目安です）。</p>'
   + '<div class="card">' + QUIZ.map(function(q, i){ return '<div class="qitem"><p>' + (i + 1) + '. ' + esc(q.t) + '</p><div class="opts">' + labels.map(function(l, v){ return '<label><input type="radio" name="q' + i + '" value="' + (v + 1) + '">' + l + '</label>'; }).join('') + '</div></div>'; }).join('')
   + '<button type="button" class="cta" id="bQuizSave">結果を見る</button></div>'; }
 function moodHTML(a){ if(!a) return '<p class="sub">選手が見つかりません。</p>';
   return '<div class="bar"><button type="button" class="ghost sm" id="bCancel2">← カルテへ戻る</button></div><h1>こころの状態チェック</h1>'
-  + '<p class="sub">' + esc(a.name) + 'さんの、過去30日の様子を聞いて（または本人が答えて）ください。これは心理的な負担の目安を知るためのチェックで、<strong>うつ病などの診断ではありません</strong>。気になる結果のときは、専門家への相談のきっかけにしてください。</p>'
+  + '<p class="sub">' + esc(a.name) + 'さんの、過去30日の様子を選んでください。負担の目安を知るためのチェックで、<strong>うつ病などの診断ではありません</strong>。</p>'
   + '<div class="card">' + MOOD_Q.map(function(q, i){ return '<div class="qitem"><p>' + (i + 1) + '. ' + esc(q) + '</p><div class="opts">' + MOOD_OPTS.map(function(l, v){ return '<label><input type="radio" name="m' + i + '" value="' + v + '">' + l + '</label>'; }).join('') + '</div></div>'; }).join('')
   + '<button type="button" class="cta" id="bMoodSave">結果を見る</button></div>'; }
 function srcLinkHTML(url){ return url ? '<div class="sub"><a href="' + esc(url) + '" target="_blank" rel="noopener">出典リンク</a></div>' : ''; }
@@ -589,44 +681,49 @@ function autoListHTML(){ ensureAuto(); var groups = {}; var order = [];
   db.athletes.forEach(function(a){ (a.comps || []).forEach(function(c){ if(!c.auto) return; var key = c.batch || ''; if(!groups[key]){ groups[key] = { batch: key, names: [], at: '', items: [] }; order.push(key); } var g = groups[key]; if(c.name && g.names.indexOf(c.name) < 0) g.names.push(c.name); var ap = c.uid && db.autoApplied[c.uid]; if(ap && ap.at && ap.at > g.at) g.at = ap.at; g.items.push({ a: a, c: c }); }); });
   var glist = order.map(function(k){ return groups[k]; }).sort(function(x, y){ if(x.at !== y.at) return x.at < y.at ? 1 : -1; return x.batch < y.batch ? 1 : -1; });
   var h = '<div class="bar"><button type="button" class="ghost sm" id="bBack">← 一覧へ戻る</button></div><h1>自動で追加された記録</h1>'
-  + '<p class="sub">公式リザルトから自動で取り込んだ大会記録です。間違いがあれば消せます（消した記録は自動では戻りません）。回ごと取り消すと、その回の記録は今後も追加されません。消した記録は、この画面の下の「消した記録（戻せます）」から戻せます。</p>';
+  + '<p class="sub">公式リザルトから自動で取り込んだ大会記録です。間違いがあれば消せます。</p>'
+  + '<details class="more"><summary>取り消しと復元について</summary><div class="inner"><p class="sub" style="margin:0">消した記録は自動では戻りません。回ごと取り消すと、その回の記録は今後も追加されません。消した記録は、この画面の下の「消した記録（戻せます）」から戻せます。</p></div></details>';
   if(!glist.length) h += '<div class="card"><p class="sub" style="margin:0">自動で追加された記録はまだありません。</p></div>';
   h += glist.map(function(g){ var head = g.names.length ? g.names.join('／') : g.batch;
-    return '<div class="card"><h2>' + esc(head) + '</h2><p class="sub" style="margin-top:0">' + (g.batch ? '取り込み：' + esc(g.batch) : '取り込み回不明') + (g.at ? '・追加日：' + esc(g.at) : '') + '・' + g.items.length + '件</p>'
+    var body = '<p class="sub" style="margin-top:0">' + (g.batch ? '取り込み：' + esc(g.batch) : '取り込み回不明') + (g.at ? '・追加日：' + esc(g.at) : '') + '</p>'
     + '<button type="button" class="ghost sm" data-revokebatch="' + esc(g.batch) + '" style="color:#8F0B21;border-color:#C8102E">この回をすべて取り消す</button>'
-    + g.items.map(function(it){ var c = it.c; return '<div class="entry"><div class="hd"><strong>' + esc(it.a.name) + '</strong><span class="dt">' + esc(c.date) + '</span><button type="button" class="ghost sm del" data-delauto="' + esc(c.id) + '" data-ath="' + esc(it.a.id) + '">消す</button></div><div>' + esc(c.name) + '</div><div>' + esc(c.event) + (c.result ? '　' + esc(c.result) : '') + '</div>' + (c.memo ? '<div class="sub">' + esc(c.memo) + '</div>' : '') + srcLinkHTML(c.srcUrl) + '</div>'; }).join('') + '</div>'; }).join('');
+    + g.items.map(function(it){ var c = it.c; return '<div class="entry"><div class="hd"><strong>' + esc(it.a.name) + '</strong><span class="dt">' + esc(c.date) + '</span><button type="button" class="ghost sm del" data-delauto="' + esc(c.id) + '" data-ath="' + esc(it.a.id) + '">消す</button></div><div>' + esc(c.name) + '</div><div>' + esc(c.event) + (c.result ? '　' + esc(c.result) : '') + '</div>' + (c.memo ? '<div class="sub">' + esc(c.memo) + '</div>' : '') + srcLinkHTML(c.srcUrl) + '</div>'; }).join('');
+    return secHTML('auto:' + g.batch, head, g.items.length + '件', body, false); }).join('');
   var delItems = Object.keys(db.autoDeleted || {}).map(function(uid){ return db.autoDeleted[uid]; }).filter(function(item){ if(!item || !item.uid || !db.autoApplied[item.uid]) return false; var ath = db.athletes.find(function(a){ return a.name === item.athlete; }); if(!ath) return false; return !(ath.comps || []).some(function(c){ return c.auto && c.uid === item.uid; }); });
-  if(delItems.length){ h += '<div class="card"><h2>消した記録（戻せます）</h2><p class="sub" style="margin-top:0">自動で取り込んだ記録のうち、消したものの一覧です。間違いで消した場合は戻せます。</p>'
-    + delItems.map(function(item){ return '<div class="entry"><div class="hd"><strong>' + esc(item.athlete || '') + '</strong><span class="dt">' + esc(item.date || '') + '</span><button type="button" class="ghost sm" data-restoreauto="' + esc(item.uid) + '">戻す</button></div><div>' + esc(item.name || '') + '</div><div>' + esc(item.event || '') + (item.result ? '　' + esc(item.result) : '') + '</div>' + srcLinkHTML(item.sourceUrl) + '</div>'; }).join('') + '</div>'; }
+  if(delItems.length){ var delBody = '<p class="sub" style="margin-top:0">間違いで消した場合は戻せます。</p>'
+    + delItems.map(function(item){ return '<div class="entry"><div class="hd"><strong>' + esc(item.athlete || '') + '</strong><span class="dt">' + esc(item.date || '') + '</span><button type="button" class="ghost sm" data-restoreauto="' + esc(item.uid) + '">戻す</button></div><div>' + esc(item.name || '') + '</div><div>' + esc(item.event || '') + (item.result ? '　' + esc(item.result) : '') + '</div>' + srcLinkHTML(item.sourceUrl) + '</div>'; }).join('');
+    h += secHTML('autoDeleted', '消した記録（戻せます）', delItems.length + '件', delBody, false); }
   return h; }
 function queueListHTML(){ ensureAuto(); var items = Object.keys(db.autoQueue || {}).map(function(uid){ return db.autoQueue[uid]; });
   var h = '<div class="bar"><button type="button" class="ghost sm" id="bBack">← 一覧へ戻る</button></div><h1>確認待ちの記録</h1>'
   + '<p class="sub">所属や名前の照合が自動では確定できなかったため、自動では追加しなかった記録です。本人の記録であれば追加してください。</p>';
   if(!items.length) h += '<div class="card"><p class="sub" style="margin:0">確認待ちの記録はありません。</p></div>';
   h += items.map(function(item){ var ath = db.athletes.find(function(a){ return a.name === item.athlete; });
-    return '<div class="card"><h2>' + esc(item.athlete || '') + '</h2>'
-    + (item.affiliation ? '<p class="sub" style="margin-top:0">所属：' + esc(item.affiliation) + '</p>' : '')
+    var body = (item.affiliation ? '<p class="sub" style="margin-top:0">所属：' + esc(item.affiliation) + '</p>' : '')
     + (item.reason ? '<p class="sub">理由：' + esc(item.reason) + '</p>' : '')
     + '<div>' + esc(item.name || '') + '</div><div>' + esc(item.event || '') + (item.result ? '　' + esc(item.result) : '') + '</div><div class="sub">' + esc(item.date || '') + '</div>'
     + (item.memo ? '<div class="sub">' + esc(item.memo) + '</div>' : '') + srcLinkHTML(item.sourceUrl)
     + (ath ? '<button type="button" class="ghost sm" data-acceptqueue="' + esc(item.uid) + '">この選手の記録として追加</button>' : '<p class="sub">この選手はカルテにいません（追加できません）。</p><button type="button" class="ghost sm" data-acceptqueue="' + esc(item.uid) + '" disabled>この選手の記録として追加</button>')
-    + '<button type="button" class="ghost sm" data-rejectqueue="' + esc(item.uid) + '">違う（破棄）</button></div>'; }).join('');
+    + '<button type="button" class="ghost sm" data-rejectqueue="' + esc(item.uid) + '">違う（破棄）</button>';
+    return secHTML('q:' + item.uid, item.athlete || '', item.event || '', body, false); }).join('');
   return h; }
-function settingsHTML(){ var qn = Object.keys(db.autoQueue || {}).length; return '<div class="bar"><button type="button" class="ghost sm" id="bBack">← 一覧へ戻る</button></div><h1>設定</h1>'
-  + '<div class="card"><h2>大会記録の自動更新</h2><p class="sub" style="margin-top:0">公式リザルトから自動で取り込んだ記録の確認ができます。</p>'
+function settingsHTML(){ var qn = Object.keys(db.autoQueue || {}).length; var h = '<div class="bar"><button type="button" class="ghost sm" id="bBack">← 一覧へ戻る</button></div><h1>設定</h1>';
+  h += secHTML('setAuto', '大会記録の自動更新', qn ? '確認待ち ' + qn + '件' : '', '<p class="sub" style="margin-top:0">公式リザルトから自動で取り込んだ記録の確認ができます。</p>'
   + '<button type="button" class="ghost sm" id="bAutoList">自動で追加された記録</button>'
-  + '<button type="button" class="ghost sm" id="bQueueList">確認待ちの記録' + (qn ? '（' + qn + '件）' : '') + '</button></div>'
-  + '<div class="card"><h2>合言葉（簡易ロック）</h2><p class="sub" style="margin-top:0">' + (db.lockHash ? '合言葉が設定されています。アプリを開くときに必要です。' : '合言葉はまだ設定されていません。端末を他の人が開くことがある場合は、設定をおすすめします。') + '</p>'
+  + '<button type="button" class="ghost sm" id="bQueueList">確認待ちの記録' + (qn ? '（' + qn + '件）' : '') + '</button>', true);
+  h += secHTML('setPw', '合言葉（簡易ロック）', db.lockHash ? '設定済み' : '未設定', '<p class="sub" style="margin-top:0">' + (db.lockHash ? 'アプリを開くときに必要です。' : '他の人が端末を開くことがある場合は、設定をおすすめします。') + '</p>'
   + '<label class="f" for="pw1">新しい合言葉</label><input type="password" id="pw1" autocomplete="new-password">'
   + '<label class="f" for="pw2">もう一度</label><input type="password" id="pw2" autocomplete="new-password">'
-  + '<button type="button" class="ghost sm" id="bPwSave">合言葉を設定する</button>' + (db.lockHash ? '<button type="button" class="ghost sm" id="bPwClear">合言葉を外す</button>' : '') + '</div>'
-  + '<div class="card"><h2>データの出し入れ</h2><p class="sub" style="margin-top:0">カルテはこの端末の中だけにあります。機種変更や万一に備えて、ときどき書き出して保管してください。</p>'
+  + '<button type="button" class="ghost sm" id="bPwSave">合言葉を設定する</button>' + (db.lockHash ? '<button type="button" class="ghost sm" id="bPwClear">合言葉を外す</button>' : ''), false);
+  h += secHTML('setData', 'データの出し入れ', '', '<p class="sub" style="margin-top:0">機種変更に備えて、ときどき書き出して保管してください。</p>'
   + '<button type="button" class="ghost sm" id="bExport">データを書き出す（JSON）</button>'
   + '<label class="f" for="impIn">データを読み込む（JSON）</label><input type="file" id="impIn" accept="application/json">'
-  + '<p class="sub">読み込むと、今のカルテは読み込んだ内容に置き替わります。</p></div>'; }
+  + '<p class="sub">読み込むと、今のカルテは読み込んだ内容に置き替わります。</p>', false);
+  return h; }
 var pendingPhoto = null;
 function bind(){ var app = document.getElementById('app');
   var bUnlock = document.getElementById('bUnlock'); if(bUnlock) bUnlock.addEventListener('click', function(){ var v = document.getElementById('pwIn').value; if(hashPw(v) === db.lockHash){ sessionStorage.setItem('karteUnlock', '1'); ui.view = 'list'; render(); } else say('合言葉が違います'); });
+  app.querySelectorAll('details.sec[data-sec]').forEach(function(d){ d.addEventListener('toggle', function(){ secOpen[d.dataset.sec] = d.open; }); });
   var fGrade = document.getElementById('fGrade'); if(fGrade) fGrade.addEventListener('change', function(){ ui.grade = fGrade.value; render(); });
   var fQ = document.getElementById('fQ'); if(fQ) fQ.addEventListener('input', function(){ ui.q = fQ.value; var pos = fQ.selectionStart; render(); var n = document.getElementById('fQ'); if(n){ n.focus(); n.setSelectionRange(pos, pos); } });
   var bAdd = document.getElementById('bAdd'); if(bAdd) bAdd.addEventListener('click', function(){ ui.view = 'edit'; ui.id = null; pendingPhoto = null; render(); });
@@ -660,7 +757,7 @@ function bind(){ var app = document.getElementById('app');
   app.querySelectorAll('[data-meetgroup]').forEach(function(b){ b.addEventListener('click', function(){ var k = b.dataset.meetgroup; if(meetOpen[k]) delete meetOpen[k]; else meetOpen[k] = 1; var y = window.scrollY; render(); window.scrollTo(0, y); }); });
   app.querySelectorAll('[data-progmode]').forEach(function(b){ b.addEventListener('click', function(){ var p = String(b.dataset.progmode || '').split('|'); if(p.length === 2){ progMode[p[0]] = p[1]; var y = window.scrollY; render(); window.scrollTo(0, y); } }); });
   app.querySelectorAll('[data-btmode]').forEach(function(b){ b.addEventListener('click', function(){ var p = String(b.dataset.btmode || '').split('|'); if(p.length === 2){ btMode[p[0]] = p[1]; var y = window.scrollY; render(); window.scrollTo(0, y); } }); });
-  app.querySelectorAll('[data-btjump]').forEach(function(b){ b.addEventListener('click', function(){ var cid = b.dataset.btjump; if(!a) return; var c = (a.comps || []).find(function(x){ return x.id === cid; }); if(!c) return; meetOpen[a.id + '|' + (c.name || '')] = 1; compOpen[cid] = 1; render(); var el = null; app.querySelectorAll('[data-companchor]').forEach(function(x){ if(x.dataset.companchor === cid) el = x; }); if(el){ if(el.scrollIntoView) el.scrollIntoView({ block: 'center' }); el.classList.add('flash'); setTimeout(function(){ el.classList.remove('flash'); }, 2000); } }); });
+  app.querySelectorAll('[data-btjump]').forEach(function(b){ b.addEventListener('click', function(){ var cid = b.dataset.btjump; if(!a) return; var c = (a.comps || []).find(function(x){ return x.id === cid; }); if(!c) return; secOpen['comps'] = true; meetOpen[a.id + '|' + (c.name || '')] = 1; compOpen[cid] = 1; render(); var el = null; app.querySelectorAll('[data-companchor]').forEach(function(x){ if(x.dataset.companchor === cid) el = x; }); if(el){ if(el.scrollIntoView) el.scrollIntoView({ block: 'center' }); el.classList.add('flash'); setTimeout(function(){ el.classList.remove('flash'); }, 2000); } }); });
   app.querySelectorAll('[data-delhealth]').forEach(function(b){ b.addEventListener('click', function(){ a.health = a.health.filter(function(x){ return x.id !== b.dataset.delhealth; }); save(); render(); }); });
   app.querySelectorAll('[data-delword]').forEach(function(b){ b.addEventListener('click', function(){ a.words = a.words.filter(function(x){ return x.id !== b.dataset.delword; }); save(); render(); }); });
   var imgIn = document.getElementById('imgIn'); if(imgIn) imgIn.addEventListener('change', function(){ var f = imgIn.files && imgIn.files[0]; if(!f) return;
@@ -699,5 +796,6 @@ function bind(){ var app = document.getElementById('app');
 }
 render();
 mergeAutoUpdates();
+loadRefRaces();
 </script>
 </body></html>

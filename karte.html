@@ -87,6 +87,7 @@ table.kv td{padding:4px 0;white-space:pre-wrap}
 .btdist{font-weight:700;min-width:56px}
 .btcourse{font-size:.78rem;font-weight:700;color:#5D6874}
 .bttime{margin-left:auto;font-size:1.55rem;font-weight:800;white-space:nowrap;line-height:1.15}
+.btpts{font-size:.82rem;font-weight:700;color:#5D6874;white-space:nowrap}
 </style></head><body>
 <div id="brand">SWIMIQ <span class="pill">KARTE</span><a href="https://sskyou1971chukyo-web.github.io/swimiq/strength.html">筋力アプリへ</a></div>
 <main id="app"></main>
@@ -306,7 +307,7 @@ function listHTML(){ var list = filteredAthletes(); var hiddenN = db.athletes.le
   h += list.map(function(a){ return '<button type="button" class="rowbtn" data-open="' + esc(a.id) + '"><span class="thb" data-photo="' + esc(a.id) + '">' + photoHTML(a) + '</span><span class="rmain"><strong>' + esc(a.name) + '</strong><span class="d">' + gradeLabel(a) + (a.event ? '・' + esc(a.event) : '') + (a.pref ? '・' + esc(a.pref) : '') + '</span><span class="d">' + healthBadge(a) + moodBadge(a) + '</span></span></button>'; }).join('');
   if(hiddenN) h += '<button type="button" class="ghost" id="bHidden">隠した選手（' + hiddenN + '名）を見る・戻す</button>';
   h += '<button type="button" class="ghost" id="bSettings">設定（合言葉・データの出し入れ）</button>'
-  + '<p class="sub">名簿は' + esc(db.srcNote || '手入力') + '。カルテの内容は、この端末の中だけに保存され、外部に送られることはありません。アプリの版：2026-12-03（写真タップ・ベストタイム・削除の確認・TD対応・名指し選手追加）</p>';
+  + '<p class="sub">名簿は' + esc(db.srcNote || '手入力') + '。カルテの内容は、この端末の中だけに保存され、外部に送られることはありません。アプリの版：2026-12-03（写真タップ・ベストタイム・削除の確認・TD対応・名指し選手追加・予選決勝ベスト・WAポイント）</p>';
   return h; }
 function selListHTML(){ var list = filteredAthletes(); var n = Object.keys(selSet).length;
   var h = '<div class="bar"><button type="button" class="ghost sm" id="bSelCancel">← やめる</button></div><h1>選手を選ぶ</h1>'
@@ -332,6 +333,8 @@ var ROUND_WORDS = ['決勝スイムオフ', 'スイムオフ', 'タイム決勝'
 function compRound(ev){ var s = String(ev || ''); for(var i = 0; i < ROUND_WORDS.length; i++){ var w = ROUND_WORDS[i]; if(s.length > w.length && s.slice(-w.length) === w) return w; } return ''; }
 function compBaseEvent(ev){ var s = String(ev || ''); var r = compRound(s); return r ? s.slice(0, s.length - r.length).replace(/\s+$/, '') : s; }
 function roundOrder(r){ var o = { '予選':0, '準決勝':1, 'B決勝':2, '決勝':3, 'タイム決勝':3, 'スイムオフ':4, '決勝スイムオフ':4 }; return (r in o) ? o[r] : -1; }
+/* ラウンド区分（予選ベスト・決勝ベスト用）。判定順が大事：準決勝→予選→決勝。B決勝・タイム決勝は決勝に含む。ラウンド情報が無い記録は ''（総合のみ対象）。 */
+function roundClass(c){ var s = String((c && c.event) || ''); if(s.indexOf('準決勝') >= 0) return 'semi'; if(s.indexOf('予選') >= 0) return 'heat'; if(s.indexOf('決勝') >= 0) return 'final'; return ''; }
 function lapRowsHTML(c){ if(!c.splits || !c.splits.length) return '';
   var rtTable = c.rt ? '<table class="kv"><tr><th>リアクションタイム：</th><td>' + esc(c.rt) + '</td></tr></table>' : '';
   var cum = c.splits.map(timeToCs);
@@ -379,17 +382,38 @@ function compCourse(c){ if(c.course === '長水路' || c.course === '短水路')
 function isRelayComp(c){ var b = compBaseEvent(c.event); return b.indexOf('リレー') >= 0 || /\d+x\d+m/.test(b); }
 var STROKE_ORDER = ['自由形', '背泳ぎ', '平泳ぎ', 'バタフライ', '個人メドレー'];
 function compStrokeDist(c){ var b = compBaseEvent(c.event).replace(/^(女子|男子)/, ''); var m = b.match(/^(\d+)\s*m\s*(.+)$/); if(!m) return null; var st = m[2].replace(/\s+/g, ''); if(STROKE_ORDER.indexOf(st) < 0) return null; return { dist: Number(m[1]), stroke: st }; }
-function bestTimesOf(a){ var byStroke = {};
-  (a.comps || []).forEach(function(c){ var b = compBaseEvent(c.event); if(b.indexOf('リレー') >= 0 || b.indexOf('×') >= 0 || isRelayComp(c)) return; var sd = compStrokeDist(c); if(!sd) return; var cs = timeToCs(extractTimeStr(c.result)); if(cs == null) return; var course = compCourse(c); var sm = byStroke[sd.stroke] = byStroke[sd.stroke] || {}; var dm = sm[sd.dist] = sm[sd.dist] || {}; if(!dm[course] || cs < dm[course].cs) dm[course] = { cs: cs, str: extractTimeStr(c.result) }; });
+/* WAポイントの基準タイム（秒）＝公認世界記録。出典：Wikipedia「List of world records in swimming」（2026-12-03に取得）。
+   開催中の2026年世界短水路（北京）で出た未公認（#付き）の記録は使わず、公認記録を採用した。
+   公式のWA基準タイム表ではなく世界記録ベースのため、ポイントは概算。キーは「種目+距離」。 */
+var WA_BASE = {
+'男': {
+'長水路': { '自由形50':20.88, '自由形100':46.40, '自由形200':102.00, '自由形400':219.96, '自由形800':452.12, '自由形1500':866.79, '背泳ぎ50':23.55, '背泳ぎ100':51.60, '背泳ぎ200':111.92, '平泳ぎ50':25.95, '平泳ぎ100':56.88, '平泳ぎ200':124.83, 'バタフライ50':22.27, 'バタフライ100':49.45, 'バタフライ200':110.34, '個人メドレー200':112.69, '個人メドレー400':242.50 },
+'短水路': { '自由形50':19.90, '自由形100':44.64, '自由形200':98.61, '自由形400':212.25, '自由形800':440.46, '自由形1500':846.88, '背泳ぎ50':22.03, '背泳ぎ100':48.16, '背泳ぎ200':105.12, '平泳ぎ50':24.95, '平泳ぎ100':55.14, '平泳ぎ200':119.52, 'バタフライ50':21.28, 'バタフライ100':47.68, 'バタフライ200':106.85, '個人メドレー100':49.28, '個人メドレー200':108.88, '個人メドレー400':234.33 } },
+'女': {
+'長水路': { '自由形50':23.19, '自由形100':51.68, '自由形200':112.23, '自由形400':234.18, '自由形800':484.12, '自由形1500':920.48, '背泳ぎ50':26.56, '背泳ぎ100':57.13, '背泳ぎ200':123.14, '平泳ぎ50':29.16, '平泳ぎ100':64.13, '平泳ぎ200':137.55, 'バタフライ50':24.43, 'バタフライ100':54.33, 'バタフライ200':121.65, '個人メドレー200':125.70, '個人メドレー400':263.65 },
+'短水路': { '自由形50':22.75, '自由形100':49.64, '自由形200':109.36, '自由形400':230.25, '自由形800':474.00, '自由形1500':908.24, '背泳ぎ50':25.21, '背泳ぎ100':53.92, '背泳ぎ200':117.33, '平泳ぎ50':28.37, '平泳ぎ100':62.36, '平泳ぎ200':132.50, 'バタフライ50':23.72, 'バタフライ100':52.71, 'バタフライ200':119.32, '個人メドレー100':55.11, '個人メドレー200':121.63, '個人メドレー400':255.48 } }
+};
+function waBase(sex, course, stroke, dist){ var bySex = WA_BASE[sex]; if(!bySex) return null; var byCourse = bySex[course]; if(!byCourse) return null; var v = byCourse[stroke + dist]; return (typeof v === 'number') ? v : null; }
+function waPoints(sex, course, stroke, dist, sec){ var b = waBase(sex, course, stroke, dist); if(b == null || !sec || !(sec > 0)) return null; return Math.floor(1000 * Math.pow(b / sec, 3)); }
+function waPointsForComp(a, c){ if(!a || !c || isRelayComp(c)) return null; var sd = compStrokeDist(c); if(!sd) return null; var course = compCourse(c); if(!course) return null; var cs = timeToCs(extractTimeStr(c.result)); if(cs == null) return null; return waPoints(a.sex, course, sd.stroke, sd.dist, cs / 100); }
+function bestTimesOf(a, mode){ var byStroke = {};
+  (a.comps || []).forEach(function(c){ var b = compBaseEvent(c.event); if(b.indexOf('リレー') >= 0 || b.indexOf('×') >= 0 || isRelayComp(c)) return; if((mode === 'heat' || mode === 'final') && roundClass(c) !== mode) return; var sd = compStrokeDist(c); if(!sd) return; var cs = timeToCs(extractTimeStr(c.result)); if(cs == null) return; var course = compCourse(c); var sm = byStroke[sd.stroke] = byStroke[sd.stroke] || {}; var dm = sm[sd.dist] = sm[sd.dist] || {}; if(!dm[course] || cs < dm[course].cs) dm[course] = { cs: cs, str: extractTimeStr(c.result) }; });
   var out = [];
   STROKE_ORDER.forEach(function(st){ var sm = byStroke[st]; if(!sm) return; var entries = [];
     Object.keys(sm).map(Number).sort(function(x, y){ return x - y; }).forEach(function(d){ var dm = sm[d]; var labeled = ('長水路' in dm) || ('短水路' in dm);
       ['長水路', '短水路', ''].forEach(function(course){ if(!dm[course]) return; if(course === '' && labeled) return; entries.push({ dist: d, course: course, str: dm[course].str }); }); });
     if(entries.length) out.push({ stroke: st, entries: entries }); });
   return out; }
-function bestTimesHTML(a){ var groups = bestTimesOf(a); if(!groups.length) return '';
-  var h = '<div class="card"><h2>ベストタイム</h2>';
-  groups.forEach(function(g){ h += '<div class="btstroke">' + esc(g.stroke) + '</div>' + g.entries.map(function(e){ return '<div class="btrow"><span class="btdist">' + e.dist + 'm</span><span class="btcourse">' + esc(e.course) + '</span><span class="bttime">' + esc(e.str) + '</span></div>'; }).join(''); });
+var btMode = {};
+function bestTimesHTML(a){ var all = bestTimesOf(a); if(!all.length) return '';
+  var mode = btMode[a.id] || 'all';
+  var groups = (mode === 'all') ? all : bestTimesOf(a, mode);
+  var btn = function(m, label){ var on = mode === m; return '<button type="button" class="ghost sm" data-btmode="' + esc(a.id) + '|' + m + '"' + (on ? ' style="background:#C8102E;color:#fff;border-color:#C8102E;font-weight:bold"' : '') + '>' + label + '</button>'; };
+  var h = '<div class="card"><h2>ベストタイム</h2>'
+  + '<div style="margin:4px 0">' + btn('all', '総合') + ' ' + btn('heat', '予選') + ' ' + btn('final', '決勝') + '</div>';
+  if(!groups.length) h += '<p class="sub" style="margin:6px 0 0">' + (mode === 'heat' ? '予選' : '決勝') + 'の記録はありません。</p>';
+  groups.forEach(function(g){ h += '<div class="btstroke">' + esc(g.stroke) + '</div>' + g.entries.map(function(e){ var pts = null; if(e.course){ var cs = timeToCs(e.str); if(cs != null) pts = waPoints(a.sex, e.course, g.stroke, e.dist, cs / 100); } return '<div class="btrow"><span class="btdist">' + e.dist + 'm</span><span class="btcourse">' + esc(e.course) + '</span><span class="bttime">' + esc(e.str) + '</span>' + (pts != null ? '<span class="btpts">WA ' + pts + '点</span>' : '') + '</div>'; }).join(''); });
+  h += '<p class="sub" style="margin:8px 0 0">WAポイントは、世界記録を基準タイム（1000点）として計算した概算です。</p>';
   return h + '</div>'; }
 function progressGraphHTML(a, c){ var base = compBaseEvent(c.event);
   if(isRelayComp(c)) return '';
@@ -432,6 +456,8 @@ function progressGraphHTML(a, c){ var base = compBaseEvent(c.event);
   h += '</div>';
   return h; }
 function compDetailHTML(a, c){ var h = '<div class="compdetail">';
+  var wpts = waPointsForComp(a, c);
+  if(wpts != null) h += '<div class="sub" style="color:#10151B;margin-top:4px">WAポイント：<strong>' + wpts + '点</strong>（世界記録ベースの概算）</div>';
   if(c.splits && c.splits.length) h += '<div class="sub" style="color:#10151B;margin-top:4px"><strong>ラップ</strong></div>' + lapRowsHTML(c);
   else if(c.rt) h += '<table class="kv"><tr><th>リアクションタイム：</th><td>' + esc(c.rt) + '</td></tr></table><div class="sub">この記録にラップはありません。</div>';
   else h += '<div class="sub">この記録にラップはありません。</div>';
@@ -628,6 +654,7 @@ function bind(){ var app = document.getElementById('app');
   app.querySelectorAll('[data-graphcourse]').forEach(function(b){ b.addEventListener('click', function(){ var p = String(b.dataset.graphcourse || '').split('|'); if(p.length === 2){ graphCourse[p[0]] = p[1]; var y = window.scrollY; render(); window.scrollTo(0, y); } }); });
   app.querySelectorAll('[data-meetgroup]').forEach(function(b){ b.addEventListener('click', function(){ var k = b.dataset.meetgroup; if(meetOpen[k]) delete meetOpen[k]; else meetOpen[k] = 1; var y = window.scrollY; render(); window.scrollTo(0, y); }); });
   app.querySelectorAll('[data-progmode]').forEach(function(b){ b.addEventListener('click', function(){ var p = String(b.dataset.progmode || '').split('|'); if(p.length === 2){ progMode[p[0]] = p[1]; var y = window.scrollY; render(); window.scrollTo(0, y); } }); });
+  app.querySelectorAll('[data-btmode]').forEach(function(b){ b.addEventListener('click', function(){ var p = String(b.dataset.btmode || '').split('|'); if(p.length === 2){ btMode[p[0]] = p[1]; var y = window.scrollY; render(); window.scrollTo(0, y); } }); });
   app.querySelectorAll('[data-delhealth]').forEach(function(b){ b.addEventListener('click', function(){ a.health = a.health.filter(function(x){ return x.id !== b.dataset.delhealth; }); save(); render(); }); });
   app.querySelectorAll('[data-delword]').forEach(function(b){ b.addEventListener('click', function(){ a.words = a.words.filter(function(x){ return x.id !== b.dataset.delword; }); save(); render(); }); });
   var imgIn = document.getElementById('imgIn'); if(imgIn) imgIn.addEventListener('change', function(){ var f = imgIn.files && imgIn.files[0]; if(!f) return;

@@ -2904,6 +2904,8 @@ joinPing();
 
 /* 更新のお知らせ：新しい版になったら最初の画面に説明を出す。更新のたびに APP_NEWS の先頭へ1件足す */
 const APP_NEWS = [
+   { v:'20261204e', date:'12月4日', items:[     '選手のホームにあった大きな「動画（YouTube）を見る・登録する」ボタンをなくしました。動画は種目の詳しい画面から、今まで通り見られます'   ] },
+   { v:'20261204d', date:'12月4日', items:[     'ホームの「今週の記録」のバーの表示が崩れて、赤い帯がはみ出すことがあったのを直しました'   ] },
    { v:'20261204c', date:'12月4日', items:[     '「今日」の画面で、できた種目は1行に畳まれるようにしました。押すと開いて、直したり戻したりできます',     '練習の途中では「つづきから」ボタンが出て、次の種目へすぐ移れます',     '上の手順の表示を1行に収めました'   ] },
    { v:'20261204b', date:'12月4日', items:[     '今日のメニューの説明（コーチのメモ・順番の説明）を折りたたみにしました。種目の一覧がすぐに出ます。説明は「コーチのメモ・順番の説明」を押すと読めます'   ] },
    { v:'20261204a', date:'12月4日', items:[     '処方の重さは、その種目でいちばん良い推定1RM（基準1RM）から出すようにしました。軽い日の記録で処方が下がることはありません',     'メニューを送るときに、選手ごとに重さ（kg）を計算して入れるようにしました。送ったメニュー一覧でも、選手ごとの重さが見られます'   ] },
@@ -3579,7 +3581,7 @@ const _coachCal = VIEWS.coach; VIEWS.coach = () => { const v = _coachCal(); v.ht
 ].join('\n'); document.head.appendChild(st2); }catch(e){} })();
 /* リニューアル第2段（2026-11-29）：ホームの仕掛け・ベスト更新のお祝い・コーチの要対応 */
 (function(){ try{ var st3 = document.createElement('style'); st3.textContent = [
-'.goalbar{height:10px;background:#E3EAF1;border-radius:99px;overflow:hidden;margin-top:8px}',
+'.goalbar{display:block;height:10px;background:#E3EAF1;border-radius:99px;overflow:hidden;margin-top:8px}',
 '.goalbar i{display:block;height:100%;background:#C8102E;border-radius:99px}',
 '.rankrow{display:flex;justify-content:space-between;padding:7px 4px;border-top:1px solid #E7EDF3;font-weight:700}',
 '.rankrow.me{background:#FDECEF;border-radius:8px;font-weight:900}',
@@ -3847,9 +3849,8 @@ VIEWS.videos = function(){
   h += '</section>';
   return { title: '動画', html: h };
 };
-(function(){ const addBtn = (v) => { try{ const btn = '<button type="button" class="cta" data-go="videos" style="margin:0 0 12px">動画（YouTube）を見る・登録する</button>'; const i = v.html.indexOf('</div>', v.html.indexOf('pagehead')); if(i >= 0) v.html = v.html.slice(0, i + 6) + btn + v.html.slice(i + 6); else v.html = btn + v.html; }catch(e){} return v; };
-  const _todayC = VIEWS.today; VIEWS.today = (p) => addBtn(_todayC(p));
-})();
+/* 選手ホーム（今日のノート）の大きな「動画（YouTube）を見る・登録する」ボタンは廃止（2026-12-04、v20261204e）。
+   動画は種目の詳しい画面から今まで通り見られ、登録はコーチ側（種目の詳しい画面・動画の画面）で行う。 */
 /* 選手カード2行目：BIG3トータルと4週前比（2026-11-29） */
 function teamBig3AsOf(name, cutoff){ const rows = (teamByName()[name] || []); const recNames = [...new Set(rows.filter(x=>String(x['種類']) === '記録').map(x=>String(x['種目'])))];
   const parts = BIG3.map(l=>{ let best = null; recNames.forEach(rn=>{ const e = exByName(rn); if(e && (l.ids || []).includes(e.id)) rmHist(name, rn).forEach(p=>{ if(p.k <= cutoff && (best == null || p.v > best)) best = p.v; }); }); return { name:l.name, best:best }; });

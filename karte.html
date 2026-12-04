@@ -199,7 +199,7 @@ function applyAutoData(data, state){ if(!data) return;
   (data.queue || []).forEach(function(item){ if(!item || !item.uid) return;
     if(db.autoQueue[item.uid]){ var q0 = db.autoQueue[item.uid]; var qc = false; if(!q0.splits && item.splits && item.splits.length){ q0.splits = item.splits; q0.splitsType = item.splitsType || 'cumulative'; qc = true; } if(!q0.rt && item.rt){ q0.rt = item.rt; qc = true; } if(!q0.course && item.course){ q0.course = item.course; qc = true; } if(qc) state.changed = true; return; }
     if(db.autoDecided[item.uid] || db.autoApplied[item.uid]) return;
-    db.autoQueue[item.uid] = item; state.changed = true; }); }
+    db.autoQueue[item.uid] = item; state.queued = (state.queued || 0) + 1; state.changed = true; }); }
 function enrichAutoComp(item, state){ var ath = db.athletes.find(function(a){ return a.name === item.athlete; }); if(!ath) return; var ex = (ath.comps || []).find(function(c){ return c.auto && c.uid === item.uid; }); ensureAuto();
   if(ex){ var ch = false; if(!ex.splits && item.splits && item.splits.length){ ex.splits = item.splits; ex.splitsType = item.splitsType || 'cumulative'; ch = true; } if(!ex.rt && item.rt){ ex.rt = item.rt; ch = true; } if(!ex.course && item.course){ ex.course = item.course; ch = true; } if(db.autoDeleted[item.uid]){ delete db.autoDeleted[item.uid]; ch = true; } if(ch) state.changed = true; return; }
   var t = extractTimeStr(item.result);
@@ -207,18 +207,29 @@ function enrichAutoComp(item, state){ var ath = db.athletes.find(function(a){ re
   if(dup){ if(db.autoDeleted[item.uid]){ delete db.autoDeleted[item.uid]; state.changed = true; } return; }
   if(!db.autoDeleted[item.uid]){ db.autoDeleted[item.uid] = item; state.changed = true; } }
 function mergeAutoUpdates(){ try{
-  if(typeof fetch === 'undefined' || !fetch) return Promise.resolve(false);
+  if(typeof fetch === 'undefined' || !fetch) return Promise.resolve({ ok: false, changed: false, added: 0, queued: 0 });
   var proto = ''; try{ proto = window.location.protocol; }catch(e){}
-  if(proto !== 'http:' && proto !== 'https:') return Promise.resolve(false);
+  if(proto !== 'http:' && proto !== 'https:') return Promise.resolve({ ok: false, changed: false, added: 0, queued: 0 });
   ensureAuto();
-  var state = { changed: false, added: 0 };
+  var state = { changed: false, added: 0, queued: 0 };
   return fetch('karte-updates/index.json', { cache: 'no-store' }).then(function(r){ if(!r || !r.ok) throw new Error('index'); return r.json(); }).then(function(idx){
     var files = (idx && Array.isArray(idx.files)) ? idx.files : [];
     var chain = Promise.resolve();
     files.forEach(function(file){ chain = chain.then(function(){ return fetch(file, { cache: 'no-store' }).then(function(r){ return (r && r.ok) ? r.json() : null; }).then(function(data){ applyAutoData(data, state); }).catch(function(){}); }); });
     return chain;
-  }).then(function(){ if(state.changed){ db.autoNewCount = (db.autoNewCount || 0) + state.added; save(); if(state.added > 0 && ui.view === 'list') render(); } return state.changed; }).catch(function(){ return false; });
-  }catch(e){ return Promise.resolve(false); } }
+  }).then(function(){ if(state.changed){ db.autoNewCount = (db.autoNewCount || 0) + state.added; save(); if(state.added > 0 && ui.view === 'list') render(); } return { ok: true, changed: state.changed, added: state.added, queued: state.queued }; }).catch(function(){ return { ok: false, changed: false, added: 0, queued: 0 }; });
+  }catch(e){ return Promise.resolve({ ok: false, changed: false, added: 0, queued: 0 }); } }
+/* ============ 手動更新（「大会記録を更新」ボタン：自動取り込みと同じ merge を手動で実行し、件数を表示） ============ */
+var updState = { busy: false, text: '', sub: '', isErr: false };
+function updHTML(){ var h = '<button type="button" class="cta" id="bUpdate"' + (updState.busy ? ' disabled' : '') + '>' + (updState.busy ? '更新中…' : '大会記録を更新') + '</button>';
+  if(updState.text) h += '<p id="updMsg" style="font-weight:700;font-size:1.05rem;margin:10px 0 0' + (updState.isErr ? ';color:#8F0B21' : '') + '">' + esc(updState.text) + '</p>';
+  if(updState.sub) h += '<p class="sub" id="updSub" style="margin:2px 0 0">' + esc(updState.sub) + '</p>';
+  return h; }
+function manualUpdate(){ if(updState.busy) return; updState.busy = true; updState.text = ''; updState.sub = ''; updState.isErr = false; render();
+  mergeAutoUpdates().then(function(res){ updState.busy = false;
+    if(!res || !res.ok){ updState.isErr = true; updState.text = '更新できませんでした（通信環境を確認してください）'; }
+    else { updState.text = res.added > 0 ? res.added + '件、取り込みました' : '新しい記録はありませんでした'; if(res.queued > 0) updState.sub = '確認待ちに' + res.queued + '件入りました'; }
+    render(); }); }
 function unlocked(){ return !db.lockHash || sessionStorage.getItem('karteUnlock') === '1'; }
 /* ============ 性格傾向チェック（Big Fiveの考え方をもとにした10問） ============ */
 var TRAITS = [
@@ -314,13 +325,14 @@ function listHTML(){ var list = filteredAthletes(); var hiddenN = db.athletes.le
   h += '<div class="card"><label class="f" for="fGrade" style="margin-top:2px">学年</label><select id="fGrade">' + GRADE_FILTERS.map(function(g){ return '<option value="' + g + '"' + (ui.grade === g ? ' selected' : '') + '>' + gradeFilterLabel(g) + '</option>'; }).join('') + '</select>'
   + '<label class="f" for="fQ">名前・種目で探す</label><input type="text" id="fQ" placeholder="例：平泳ぎ" value="' + esc(ui.q) + '">'
   + '<button type="button" class="cta" id="bAdd">選手を追加する</button>'
-  + '<button type="button" class="ghost" id="bSelMode">選手を選ぶ（隠す・消す）</button></div>'
+  + '<button type="button" class="ghost" id="bSelMode">選手を選ぶ（隠す・消す）</button>'
+  + updHTML() + '</div>'
   + '<p class="sub">' + list.length + '名（全' + visibleAthletes().length + '名）</p>';
   if(!list.length) h += '<div class="card"><p class="sub" style="margin:0">この条件の選手はいません。</p></div>';
   h += list.map(function(a){ var badges = healthBadge(a) + moodBadge(a); return '<button type="button" class="rowbtn" data-open="' + esc(a.id) + '"><span class="thb" data-photo="' + esc(a.id) + '">' + photoHTML(a) + '</span><span class="rmain"><strong>' + esc(a.name) + '</strong><span class="d">' + gradeLabel(a) + (a.event ? '・' + esc(a.event) : '') + '</span>' + (badges ? '<span class="d">' + badges + '</span>' : '') + '</span></button>'; }).join('');
   if(hiddenN) h += '<button type="button" class="ghost" id="bHidden">隠した選手（' + hiddenN + '名）を見る・戻す</button>';
   h += '<button type="button" class="ghost" id="bSettings">設定（合言葉・データの出し入れ）</button>'
-  + '<p class="sub">カルテの内容は、この端末の中だけに保存されます。アプリの版：2026-12-03（写真タップ・ベストタイム・削除の確認・TD対応・名指し選手追加・予選決勝ベスト・WAポイント・ベストから試合へジャンプ・世界トップ比較・見やすさ改善・ベスト整列）</p>';
+  + '<p class="sub">カルテの内容は、この端末の中だけに保存されます。アプリの版：2026-12-03（写真タップ・ベストタイム・削除の確認・TD対応・名指し選手追加・予選決勝ベスト・WAポイント・ベストから試合へジャンプ・世界トップ比較・見やすさ改善・ベスト整列・更新ボタン）</p>';
   return h; }
 function selListHTML(){ var list = filteredAthletes(); var n = Object.keys(selSet).length;
   var h = '<div class="bar"><button type="button" class="ghost sm" id="bSelCancel">← やめる</button></div><h1>選手を選ぶ</h1>'
@@ -712,7 +724,8 @@ function queueListHTML(){ ensureAuto(); var items = Object.keys(db.autoQueue || 
 function settingsHTML(){ var qn = Object.keys(db.autoQueue || {}).length; var h = '<div class="bar"><button type="button" class="ghost sm" id="bBack">← 一覧へ戻る</button></div><h1>設定</h1>';
   h += secHTML('setAuto', '大会記録の自動更新', qn ? '確認待ち ' + qn + '件' : '', '<p class="sub" style="margin-top:0">公式リザルトから自動で取り込んだ記録の確認ができます。</p>'
   + '<button type="button" class="ghost sm" id="bAutoList">自動で追加された記録</button>'
-  + '<button type="button" class="ghost sm" id="bQueueList">確認待ちの記録' + (qn ? '（' + qn + '件）' : '') + '</button>', true);
+  + '<button type="button" class="ghost sm" id="bQueueList">確認待ちの記録' + (qn ? '（' + qn + '件）' : '') + '</button>'
+  + '<div style="margin-top:10px">' + updHTML() + '</div>', true);
   h += secHTML('setPw', '合言葉（簡易ロック）', db.lockHash ? '設定済み' : '未設定', '<p class="sub" style="margin-top:0">' + (db.lockHash ? 'アプリを開くときに必要です。' : '他の人が端末を開くことがある場合は、設定をおすすめします。') + '</p>'
   + '<label class="f" for="pw1">新しい合言葉</label><input type="password" id="pw1" autocomplete="new-password">'
   + '<label class="f" for="pw2">もう一度</label><input type="password" id="pw2" autocomplete="new-password">'
@@ -731,6 +744,7 @@ function bind(){ var app = document.getElementById('app');
   var bAdd = document.getElementById('bAdd'); if(bAdd) bAdd.addEventListener('click', function(){ ui.view = 'edit'; ui.id = null; pendingPhoto = null; render(); });
   var bSettings = document.getElementById('bSettings'); if(bSettings) bSettings.addEventListener('click', function(){ ui.view = 'settings'; render(); });
   var bAutoBanner = document.getElementById('bAutoBanner'); if(bAutoBanner) bAutoBanner.addEventListener('click', function(){ db.autoNewCount = 0; save(); ui.view = 'autoList'; render(); });
+  var bUpdate = document.getElementById('bUpdate'); if(bUpdate) bUpdate.addEventListener('click', manualUpdate);
   var bAutoList = document.getElementById('bAutoList'); if(bAutoList) bAutoList.addEventListener('click', function(){ ui.view = 'autoList'; render(); });
   var bQueueList = document.getElementById('bQueueList'); if(bQueueList) bQueueList.addEventListener('click', function(){ ui.view = 'queueList'; render(); });
   app.querySelectorAll('[data-delauto]').forEach(function(b){ b.addEventListener('click', function(){ var a2 = byId(b.dataset.ath); if(!a2) return; var c = (a2.comps || []).find(function(x){ return x.id === b.dataset.delauto; }); if(!c) return; if(!confirmDelComp(c)) return; stashAutoDeleted(a2, c); a2.comps = (a2.comps || []).filter(function(x){ return x.id !== b.dataset.delauto; }); save(); say('消しました（自動では戻りません）'); render(); }); });

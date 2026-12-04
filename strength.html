@@ -518,6 +518,8 @@ function importOld(){ if(db.imported) return; const o = oldDb(); db.imported = t
 /* ============ 今日のページ ============ */
 const FAT_WORDS = ['とても良い','良い','ふつう','疲れている','とても疲れている'];
 let editDay = null; /* 見ている日。null なら今日 */
+let doneOpen = {}; /* 「できた」種目を一時的に開いた状態。表示だけの切り替えで、保存はしない */
+(function(){ const st = document.createElement('style'); st.textContent = '.row.fold1{display:block;padding:2px 0}.foldbtn{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;background:none;border:0;padding:8px 4px;min-height:48px;text-align:left;cursor:pointer}.foldbtn .fn{font-weight:700;font-size:1.02rem;color:var(--sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.foldbtn .fd{color:var(--green);font-weight:700;white-space:nowrap}.foldlink{min-height:36px}.row.flashrow{background:var(--ambg);border-radius:10px;transition:background .4s}'; document.head.appendChild(st); })();
 function curDay(){ return editDay || today(); }
 function stepOf(dk){ const d = db.days[dk]; if(!d) return 1; if(d.finished) return 4; if(!d.pre) return 1; if(!d.rows.length) return 2; if(d.rows.every(r=>r.status)) return 3; return 2; }
 VIEWS.today = ()=>{
@@ -541,9 +543,12 @@ VIEWS.today = ()=>{
   const remainMin = Math.max(0, Math.round(rows.filter(r=>r.status!=='done'&&r.status!=='skip').reduce((t,r)=>t+rowSets(r).length*(restSec(r.rest)+45),0)/60));
   const overview = rows.length && !d.finished ? '<div class="note" style="margin:0 0 10px"><b>済み '+doneN+'/'+rows.length+'種目 ・ '+doneSets+'/'+totSets+'セット</b>'+(remainMin?'　残り目安 約'+remainMin+'分':'')+'<div style="background:var(--line);border-radius:99px;height:8px;margin-top:6px" aria-hidden="true"><div style="background:var(--am);height:8px;border-radius:99px;width:'+(totSets?Math.round(doneSets/totSets*100):0)+'%"></div></div></div>' : '';
   let menu = '';
-  if(rows.length){ menu = (srcTxt?'<p class="sub" style="margin-top:0">'+esc(srcTxt)+'</p>':'')+(d.note?'<details class="more memofold"><summary>コーチのメモ・順番の説明</summary><div class="inner"><p class="sub" style="margin:0;white-space:pre-wrap">'+esc(d.note)+'</p></div></details>':'')+overview+'<ul class="rows">'+rows.map(r=>{ const e = EXMAP[r.exId]; const b = bestOf(r.exId, k); const cur = r.status==='done' ? rowBest(r, k) : null; const pb = cur!=null && b && cur>b.v;
+  /* 練習の途中（1つ以上できていて、まだの種目が残っている）ときだけ「つづきから」を出す */
+  const resume = (!d.finished && doneN>0 && rows.some(r=>!r.status)) ? '<button type="button" class="cta" id="resumeBtn" style="margin:0 0 10px">つづきから（次の種目へ）</button>' : '';
+  if(rows.length){ menu = (srcTxt?'<p class="sub" style="margin-top:0">'+esc(srcTxt)+'</p>':'')+(d.note?'<details class="more memofold"><summary>コーチのメモ・順番の説明</summary><div class="inner"><p class="sub" style="margin:0;white-space:pre-wrap">'+esc(d.note)+'</p></div></details>':'')+overview+resume+'<ul class="rows">'+rows.map(r=>{ const e = EXMAP[r.exId]; const b = bestOf(r.exId, k); const cur = r.status==='done' ? rowBest(r, k) : null; const pb = cur!=null && b && cur>b.v;
+      if(r.status==='done' && !doneOpen[r.rid]) return '<li class="row done fold1"><button type="button" class="foldbtn" data-unfold="'+r.rid+'" aria-label="'+esc(shortName(e))+'はできた。押すと開いて、内容を見たり直したりできる"><span class="fn">'+esc(shortName(e))+'</span><span class="fd">✓ できた</span></button></li>';
       return '<li class="row '+r.status+'"><button type="button" class="rmain" data-edit="'+r.rid+'" aria-label="'+esc(shortName(e))+'、'+esc(rowTxt(r))+'、押すと重さや回数を直す"><strong>'+esc(shortName(e))+(pb?' <span class="tag ok">自己ベスト</span>':'')+'</strong><span class="d">'+esc(rowTxt(r))+(r.rest?'　休憩 '+esc(r.rest):'')+'</span></button>'+
-        '<button type="button" class="st '+r.status+'" data-st="'+r.rid+'" aria-label="'+esc(shortName(e))+'は'+(r.status==='done'?'できた。押すと、できなかったに変える':r.status==='skip'?'できなかった、またはやらなかった。押すと、まだに戻す':'まだ。押すと、できたにする')+'">'+(r.status==='done'?'✓ できた':r.status==='skip'?'✕ なし':'まだ')+'</button></li>'; }).join('')+'</ul>'+
+        '<button type="button" class="st '+r.status+'" data-st="'+r.rid+'" aria-label="'+esc(shortName(e))+'は'+(r.status==='done'?'できた。押すと、できなかったに変える':r.status==='skip'?'できなかった、またはやらなかった。押すと、まだに戻す':'まだ。押すと、できたにする')+'">'+(r.status==='done'?'✓ できた':r.status==='skip'?'✕ なし':'まだ')+'</button>'+(r.status==='done' ? '<button type="button" class="link foldlink" data-fold="'+r.rid+'" style="grid-column:1/-1;justify-self:end;text-align:right" aria-label="'+esc(shortName(e))+'を畳む">畳む</button>' : '')+'</li>'; }).join('')+'</ul>'+
       (d.finished ? (inbox.length ? '<div class="cnotice" style="margin-top:12px"><p class="cnh nl">新しく届いたメニュー</p><p class="sub nl" style="margin:2px 0 8px">'+esc((menuTime(inbox[0])?menuTime(inbox[0])+'　':'')+menuCnt(inbox[0])+(inbox[0].purpose?'　目的 '+purpName(inbox[0].purpose):''))+'</p><p class="sub" style="margin:0 0 8px">今日の練習は一度終えています。押すと、終えた分は記録として残したまま、このメニューを続けて行えます。</p><button type="button" class="cta" id="menuCont">このメニューで続ける</button></div>' : '') : '<div class="stack two" style="margin-top:12px"><button type="button" class="ghost" data-go="ex" data-pick="1">種目を足す</button>'+(inbox.length?'<p class="sub nl" style="margin:4px 0 0;grid-column:1/-1">新しく届いたメニュー　'+esc(menuCnt(inbox[0])+(inbox[0].purpose?'　目的 '+purpName(inbox[0].purpose):''))+'</p><button type="button" class="cta" id="menuGet" style="grid-column:1/-1">新しいメニューに入れ替える</button>':'<button type="button" class="ghost" id="menuFetch">コーチのメニューを確かめる</button>')+'</div>'); }
   else { const m0 = inbox[0];
     menu = (inbox.length ? '<p class="sub" style="margin-top:0">コーチから届いた <b>今日の分（最新1件）</b>'+(m0.purpose?'　目的 '+esc(purpName(m0.purpose)):'')+(m0.by?'　'+esc(m0.by)+'コーチ':'')+'</p>'+
@@ -581,6 +586,9 @@ VIEWS.today = ()=>{
       const pe = $('#preEdit'); if(pe) pe.addEventListener('click',()=>{ d.pre = null; save(); render(false); $('#preBw').focus(); });
       document.querySelectorAll('[data-edit]').forEach(b=>b.addEventListener('click',()=>openRow(k, b.dataset.edit)));
       document.querySelectorAll('[data-st]').forEach(b=>b.addEventListener('click',()=>{ const r = d.rows.find(x=>x.rid===b.dataset.st); if(d.finished){ say('終えるを取り消すと直せます'); return; } r.status = r.status==='' ? 'done' : r.status==='done' ? 'skip' : ''; if(r.status==='done') r.touched = true; save(); render(false); const again = document.querySelector('[data-st="'+r.rid+'"]'); if(again) again.focus(); say(shortName(EXMAP[r.exId])+'：'+(r.status==='done'?'できた':r.status==='skip'?'なし':'まだ')); }));
+      document.querySelectorAll('[data-unfold]').forEach(b=>b.addEventListener('click',()=>{ doneOpen[b.dataset.unfold] = 1; render(false); const el = document.querySelector('[data-edit="'+b.dataset.unfold+'"]'); if(el) el.focus(); }));
+      document.querySelectorAll('[data-fold]').forEach(b=>b.addEventListener('click',()=>{ delete doneOpen[b.dataset.fold]; render(false); const el = document.querySelector('[data-unfold="'+b.dataset.fold+'"]'); if(el) el.focus(); }));
+      const rb = $('#resumeBtn'); if(rb) rb.addEventListener('click',()=>{ const t = d.rows.find(r=>!r.status); if(!t) return; const btn = document.querySelector('[data-st="'+t.rid+'"]'); const li = btn && btn.closest('li'); if(!li) return; try{ li.scrollIntoView({behavior:'smooth', block:'center'}); }catch(e){} li.classList.add('flashrow'); setTimeout(()=>li.classList.remove('flashrow'), 1800); });
       const mf = $('#menuFetch'); if(mf) mf.addEventListener('click',()=>fetchMenu(true));
       const mc = $('#menuCont'); if(mc) mc.addEventListener('click',()=>{ d.finished = null; applyInbox(k, inbox[0]); say('終えた分は残したまま、新しいメニューを入れました。終わったら、もう一度「今日の練習を終える」を押してください'); });
       const mg = $('#menuGet'); if(mg) mg.addEventListener('click',()=>{ const pk = $('#menuPick'); applyInbox(k, inbox[pk ? Number(pk.value) : 0]); });
@@ -2896,6 +2904,7 @@ joinPing();
 
 /* 更新のお知らせ：新しい版になったら最初の画面に説明を出す。更新のたびに APP_NEWS の先頭へ1件足す */
 const APP_NEWS = [
+   { v:'20261204c', date:'12月4日', items:[     '「今日」の画面で、できた種目は1行に畳まれるようにしました。押すと開いて、直したり戻したりできます',     '練習の途中では「つづきから」ボタンが出て、次の種目へすぐ移れます',     '上の手順の表示を1行に収めました'   ] },
    { v:'20261204b', date:'12月4日', items:[     '今日のメニューの説明（コーチのメモ・順番の説明）を折りたたみにしました。種目の一覧がすぐに出ます。説明は「コーチのメモ・順番の説明」を押すと読めます'   ] },
    { v:'20261204a', date:'12月4日', items:[     '処方の重さは、その種目でいちばん良い推定1RM（基準1RM）から出すようにしました。軽い日の記録で処方が下がることはありません',     'メニューを送るときに、選手ごとに重さ（kg）を計算して入れるようにしました。送ったメニュー一覧でも、選手ごとの重さが見られます'   ] },
    { v:'20261203a', date:'12月3日', items:[     '設定に「カード未登録の種目」の一覧を追加しました。その端末で登録したイラストも数えて、本当に何も出ない種目だけを表示します。'   ] },
@@ -3103,7 +3112,7 @@ const _resultB3 = VIEWS.result; VIEWS.result = ()=>{ const v = _resultB3(); v.ht
 function nextBarHTML(){ if(isCoach() || !db.ready) return ''; const k = curDay(); const d = day(k); const step = stepOf(k);
   /* 手順の表示はこの1行だけにする。大きな赤い帯（次にやることボタン）は、各セクション内のボタンと内容が重なるので出さない */
   const steps = ['①練習前','②メニュー','③終える'].map((t,i)=> step === i+1 ? '<b style="color:#10151B">'+t+'</b>' : (step > i+1 || step === 4 ? t+' ✓' : t)).join(' → ');
-  return '<div style="position:sticky;top:0;z-index:7;background:var(--bg);padding:8px 0 6px"><p class="sub" style="margin:0;text-align:center">'+steps+(step === 2 && d.rows.length ? '　'+d.rows.filter(r=>r.status).length+'/'+d.rows.length+' 種目おわり' : '')+(step === 4 ? '　おつかれさまです' : '')+'</p></div>'; }
+  return '<div style="position:sticky;top:0;z-index:7;background:var(--bg);padding:8px 0 6px"><p class="sub" style="margin:0;text-align:center;white-space:nowrap;font-size:min(.9rem,3.9vw)">'+steps+(step === 2 && d.rows.length ? '　'+d.rows.filter(r=>r.status).length+'/'+d.rows.length+'済み' : '')+(step === 4 ? '　おつかれさまです' : '')+'</p></div>'; }
 function nextAct(act){ const k = curDay(); const d = day(k);
   if(act === 'pre'){ const h = $('#pg1'); if(h) h.scrollIntoView({ behavior:'smooth', block:'start' }); const i = $('#preBw'); if(i) setTimeout(()=>i.focus(), 350); return; }
   if(act === 'inbox'){ const inbox = inboxFor(k); if(inbox.length){ applyInbox(k, inbox[0]); save(); render(false); } return; }

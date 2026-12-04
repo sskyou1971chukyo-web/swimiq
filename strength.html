@@ -414,7 +414,7 @@ const D = {"REFS":{"hpsc2026":"日本スポーツ振興センター ハイパフ
 const EX = D.EX, EXMAP = Object.fromEntries(EX.map(e=>[e.id,e]));
 const REFS = D.REFS, REF_KIND = D.REF_KIND, REF_URL = D.REF_URL, REF_NOTE = D.REF_NOTE, REF_WARN = D.REF_WARN, EVID = D.EVID, REF_ORDER = D.REF_ORDER;
 const CATS = D.CATS, PARTS = D.PARTS, PLACES = D.PLACES, STROKE_LABEL = D.STROKE_LABEL, BODY_VIEWS = D.BODY_VIEWS, BODY_MAP = D.BODY_MAP;
-const APP_VER = '2026-11-28 前回の重さ表示';
+const APP_VER = '2026-12-04 処方は基準1RMから';
 const SYNC_URL = D.SYNC_URL;
 const LV_STAR = {direct:'⭐⭐⭐', related:'⭐⭐', none:'⭐'}, LV_N = {direct:3, related:2, none:1};
 const LV_LABEL = {direct:'この種目を調べた論文あり', related:'関連する研究または書籍', none:'伝統的な練習（論文は未確認）'};
@@ -472,7 +472,9 @@ function rowTxt(r){ const e = EXMAP[r.exId]; const bw = bwEx(e);
   return (bw && Number(r.kg)>0 ? '体重＋' : '')+w+' × '+rp+' × '+st; }
 function newRow(exId, o){ return Object.assign({rid:'r'+Date.now()+Math.random().toString(36).slice(2,6), exId, kg:0, reps:5, sets:3, rest:'', free:null, setList:null, status:'', touched:false, note:''}, o||{}); }
 
-/* これまでの記録から、その種目の自己ベスト（推定1RM）と前回の内容 */
+/* これまでの記録から、その種目の自己ベスト（推定1RM）と前回の内容。
+   bestOf が選手側の「基準1RM」（その時点までの最高の推定1RM）で、処方の重さはこれから出す（2026-12-04）。
+   軽い日の記録（直近の推定1RM）で処方を下げない。コーチ側の基準1RMは baseRMOf（取り込んだ記録版） */
 function histRows(exId, beforeDay){ const out = []; finishedDays().forEach(k=>{ if(beforeDay && k>=beforeDay) return; db.days[k].rows.forEach(r=>{ if(r.exId===exId && r.status==='done') out.push({k, r}); }); }); return out; }
 function bestOf(exId, beforeDay){ let b = null; histRows(exId, beforeDay).forEach(x=>{ const v = rowBest(x.r, x.k); if(v!=null && (b==null || v>b.v)) b = {v, k:x.k}; }); return b; }
 function lastOf(exId, beforeDay){ const h = histRows(exId, beforeDay); return h.length ? h[h.length-1] : null; }
@@ -548,8 +550,8 @@ VIEWS.today = ()=>{
       '<ul class="rows">'+m0.rows.map(r=>{ const e = EXMAP[r.exId]; return '<li class="row"><span class="rmain"><strong>'+esc(e?shortName(e):'')+'</strong><span class="d">'+esc(rowTxt(r))+(r.rest?'　休憩 '+esc(r.rest):'')+'</span></span></li>'; }).join('')+(m0.cool?'<li class="row"><span class="rmain"><strong>プールのクールダウン</strong><span class="d">プールでクールダウン</span></span></li>':'')+'</ul>'+
       '<div class="stack"><button type="button" class="cta" id="menuGet">このメニューで始める（'+menuCnt(m0)+'）</button>'+
       (inbox.length>1 ? '<details class="more"><summary>過去のメニュー（'+(inbox.length-1)+'件）</summary><div class="inner">'+inbox.slice(1).map((m,i)=>'<p style="margin:10px 0 4px"><b>'+esc(wdTxt(m.date)||m.date)+'</b>　'+menuCnt(m)+(m.purpose?'　目的 '+esc(purpName(m.purpose)):'')+'</p><button type="button" class="ghost sm" data-usemenu="'+(i+1)+'">このメニューを使う</button>').join('')+'</div></details>' : '')+'</div>'
-    : '<p class="sub" style="margin-top:0">まだメニューがありません。コーチから届いていれば受け取れます。自分で作ることもできます。</p><div class="stack"><button type="button" class="'+(d.pre?'cta':'ghost')+'" id="menuFetch">コーチのメニューを受け取る</button></div>')+
-      '<div class="stack"><button type="button" class="ghost" data-go="ex" data-pick="1">自分で種目を選んで作る</button>'+(prevMenuDay(k)?'<button type="button" class="ghost" id="menuPrev">前回（'+md(prevMenuDay(k))+'）のメニューを写す</button>':'')+'</div>'; }
+    : '<p class="sub" style="margin-top:0">まだメニューがありません。コーチから届いていれば受け取れます。自分で作ることもできます。</p><div class="stack"><button type="button" class="cta" id="menuFetch">コーチのメニューを受け取る</button></div>')+
+      '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button type="button" class="ghost sm" data-go="ex" data-pick="1">自分で種目を選んで作る</button>'+(prevMenuDay(k)?'<button type="button" class="ghost sm" id="menuPrev">前回（'+md(prevMenuDay(k))+'）のメニューを写す</button>':'')+'</div>'; }
   /* 3 終える */
   let fin;
   if(d.finished){ const vol = r1(rows.filter(r=>r.status==='done').reduce((t,r)=>t+rowVol(r,k),0)); const pbs = rows.filter(r=>{ if(r.status!=='done') return false; const b = bestOf(r.exId, k); const c = rowBest(r,k); return c!=null && b && c>b.v; });
@@ -559,11 +561,17 @@ VIEWS.today = ()=>{
       '<div class="stack two"><button type="button" class="ghost" id="syncBtn">コーチに今すぐ送る</button><button type="button" class="ghost" id="unfinish">終えるを取り消す（直す）</button></div>'; }
   else { fin = '<p class="sub" style="margin-top:0">'+(rows.length ? (doneN+skipN<rows.length ? 'まだ「まだ」の種目が'+(rows.length-doneN-skipN)+'つあります。全部に「できた」か「なし」を付けると、ここが押せます。' : '押すと、今日の内容を保存してコーチに送ります。') : '先にメニューを入れてください。')+'</p>'+
       '<button type="button" class="cta" id="finish" '+(rows.length && doneN+skipN===rows.length ? '' : 'disabled aria-disabled="true"')+'>今日の練習を終える</button>'; }
+  /* 練習前が済んでいる（記録した／飛ばした）ときは、カードにせず1行に圧縮する。「直す」はこの行の中に残す */
+  let preLine = '';
+  if(d.pre){ const p = d.pre; const parts = [];
+    if(p.skipped) parts.push('今日は飛ばしました');
+    else { if(num(p.bw)!=null) parts.push('体重 '+p.bw+' kg'); if(num(p.sleep)!=null) parts.push('睡眠 '+p.sleep+' 時間'); if(num(p.fat)!=null) parts.push('疲れは「'+FAT_WORDS[p.fat-1]+'」'); if(!parts.length) parts.push('記録しました'); }
+    preLine = '<p class="preline" id="pg1" tabindex="-1"><span><b>練習前 ✓</b>　'+parts.join('・')+'</span><button type="button" class="link" id="preEdit">直す</button></p>'; }
   const page = (n, title, body, extra)=>'<section class="page '+(step===n?'now':step>n?'done':'')+'" aria-labelledby="pg'+n+'"><h2 id="pg'+n+'" tabindex="-1"><span class="step" aria-hidden="true">'+n+'</span>'+title+(step===n?'<span class="here">いまここ</span>':'')+'</h2>'+body+'</section>';
   return {title: isToday ? '今日のノート' : jdate(k)+'のノート', html:
     '<div class="pagehead"><span class="date">'+jdate(k)+'</span><span class="sub">'+esc(db.me)+'</span></div>'+
     '<div class="stack two" style="margin:6px 0 0"><button type="button" class="ghost sm" id="dayPrev">前の日</button>'+(isToday?'':'<button type="button" class="ghost sm" id="dayToday">今日に戻る</button>')+'</div>'+
-    page(1,'練習前', pre)+page(2,'今日のメニュー'+(rows.length?'　'+doneN+'/'+rows.length:''), menu)+page(3, d.finished?'終えました':'練習を終える', fin),
+    (d.pre ? preLine : page(1,'練習前', pre))+page(2,'今日のメニュー'+(rows.length?'　'+doneN+'/'+rows.length:''), menu)+((rows.length || d.finished) ? page(3, d.finished?'終えました':'練習を終える', fin) : ''),
     after(){
       document.querySelectorAll('[data-step]').forEach(b=>b.addEventListener('click',()=>{ const i = $('#'+b.dataset.step); const v = (num(i.value)==null ? (b.dataset.step==='preBw' ? (bw?Number(bw.w):60) : 7) : Number(i.value)) + Number(b.dataset.d); i.value = r1(v); }));
       document.querySelectorAll('[data-fat]').forEach(b=>b.addEventListener('click',()=>{ document.querySelectorAll('[data-fat]').forEach(x=>x.setAttribute('aria-pressed', x===b ? String(x.getAttribute('aria-pressed')!=='true') : 'false')); }));
@@ -878,13 +886,17 @@ VIEWS.coach = ()=>{ const d = draft(); const step = draftStep(); const names = d
 function reuseMenu(mid){ const m = (db.sentMenus||[]).find(x=>x.mid===mid); if(!m) return; const d = draft(); d.rows = m.rows.map(r=>newRow(r.exId, {kg:r.kg, reps:r.reps, sets:r.sets, rest:r.rest, pct:r.pct==null?null:r.pct, auto:r.auto||'', free:r.free?Object.assign({},r.free):null})); d.note = m.note||''; d.purpose = m.purpose||''; d.cool = m.cool ? Object.assign({on:true}, m.cool) : null; d.to = m.to.slice(); save(); say(d.rows.length+'種目を写しました'); render(false); $('#pg1').focus(); }
 async function sendMenu(){ const d = draft(); if(draftStep()<3) return; if(!syncUrl()){ say('送り先のURLが設定にありません'); return; }
   const date = d.date||today(); const old = d.editMid ? (db.sentMenus||[]).find(x=>x.mid===d.editMid) : null; const mid = old ? old.mid : 'wk_'+Date.now(); const rev = Date.now(); const goNext = !!sendMenu.next; sendMenu.next = false; const rows = d.rows.map(r=>{ const e = EXMAP[r.exId]; const u = e&&e.user ? uexAll().find(x=>x.id===e.id) : null; return {exId:r.exId, name:shortName(e), part:e&&e.user?e.part:'', bw:e&&e.user?!!e.bw:undefined, ux:u?uexFull(u):undefined, kg:Number(r.kg)||0, reps:Number(r.reps)||0, sets:Number(r.sets)||1, rest:r.rest||'', pct:r.pct==null?null:r.pct, auto:r.auto||'', free:r.free||null}; });
-  const items = d.to.map(who=>({uid:'M|'+who+'|'+mid, kind:'メニュー', date, sets:rows.map(r=>r.name+' '+coachRowTxt(r)).concat(coolOn(d)?['プール '+coolTxt(d.cool)]:[]).join('　'), memo:'作成 '+db.me+(d.note?'　'+d.note:''), raw:{mid, rev, date, coach:db.me, who, note:d.note||'', purpose:d.purpose||'', rows, cool:coolOn(d)?coolData(d.cool):null}}));
+  /* 選手ごとに、基準1RMから処方の重さを数値（kg）にして送る（2026-12-04）。出した数値は kgBy に残し、送ったメニュー一覧でも出す。
+     基準1RMが出せない選手・種目は割合のまま送り、選手の端末でその選手の基準1RMから出す（kgRx が付いた行は端末で計算し直さない） */
+  const kgBy = {};
+  const rowsFor = who => rows.map(r=>{ const k = rxKgFor(who, r); if(k==null) return r; (kgBy[who] = kgBy[who]||{})[r.exId] = k; return Object.assign({}, r, {kg:k, kgRx:true, kgBase:baseRMOf(who, r.exId)}); });
+  const items = d.to.map(who=>{ const wr = rowsFor(who); return {uid:'M|'+who+'|'+mid, kind:'メニュー', date, sets:wr.map(r=>r.name+' '+coachRowTxt(r)).concat(coolOn(d)?['プール '+coolTxt(d.cool)]:[]).join('　'), memo:'作成 '+db.me+(d.note?'　'+d.note:''), raw:{mid, rev, date, coach:db.me, who, note:d.note||'', purpose:d.purpose||'', rows:wr, cool:coolOn(d)?coolData(d.cool):null}}; });
   if(old) (old.to||[]).filter(w=>!d.to.includes(w)).forEach(who=>items.push(cancelItem(old, who)));
   const b = $('#cSend'); if(b){ b.disabled = true; b.textContent = '送っています'; }
   try{ /* 選手一人ずつ、その選手の名前で送る。前の Code.gs でも、新しい Code.gs でも、選手の行として残る */
     for(const it of items){ const res = await fetch(syncUrl(), {method:'POST', body:JSON.stringify({name:it.raw.who, items:[it]})}); const j = await res.json(); if(!j.ok) throw new Error(it.raw.who+'：'+(j.error||'受け取り側の失敗')); }
     items.forEach(it=>{ if(!it.raw.cancel && normName(it.raw.who)===normName(db.me||'')){ db.inbox = db.inbox||[]; if(!db.inbox.some(m=>m.mid===it.uid)){ const rr = rowsFromRaw(it.raw); if(rr.length || it.raw.cool) db.inbox.push({mid:it.uid, date:date, rows:rr, cool:it.raw.cool, note:d.note||'', purpose:d.purpose||'', by:db.me, used:false}); } } });
-    pkQuery = ''; db.sentMenus = (db.sentMenus||[]).filter(x=>x.mid!==mid); db.sentMenus.push({mid, date, to:d.to.slice(), rows, cool:coolOn(d)?coolData(d.cool):null, note:d.note||'', purpose:d.purpose||'', at:new Date().toISOString(), mt:Date.now()});
+    pkQuery = ''; db.sentMenus = (db.sentMenus||[]).filter(x=>x.mid!==mid); db.sentMenus.push({mid, date, to:d.to.slice(), rows, kgBy, cool:coolOn(d)?coolData(d.cool):null, note:d.note||'', purpose:d.purpose||'', at:new Date().toISOString(), mt:Date.now()});
     const who = d.to.length>2 ? d.to.slice(0,2).join('、')+' ほか'+(d.to.length-2)+'人' : d.to.join('、'); const later = date>today();
     db.draft = goNext ? {rows:d.rows.map(r=>Object.assign({}, r, {rid:'r'+Date.now()+Math.random().toString(36).slice(2,6)})), note:'', to:d.to.slice(), date:addDays(date,1), purpose:d.purpose||'', purposeWhy:d.purposeWhy||'', cool:d.cool?JSON.parse(JSON.stringify(d.cool)):null, czSeen:true} : {rows:[], note:'', to:[]};
     save(); say((old?'直しました。':'')+who+(later?'に'+wdTxt(date)+'のメニューを予約しました。その日になると選手のアプリに出ます':'に送りました')+(goNext?'。続けて'+wdTxt(db.draft.date)+'のメニューを作れます。前の日の種目を写してあるので、直してください':''));
@@ -1430,7 +1442,9 @@ const _athleteSec = VIEWS.athlete; VIEWS.athlete = cur=>{ const v = _athleteSec(
 
 /* ============ 目的を選ぶと、推定1RMから重さ、回数、セット数、休憩を自動で決める（2026-10-23） ============
  範囲は前の版で確かめた目安（GOALS：ACSM 2009、NSCA ほか）と、種目ごとの処方（種目のデータの rx、TYPE_RX）。
- 範囲の中のどの値を使うかは、このアプリが決めた仮の値。重さは「1RMの何パーセント」で送り、選手の携帯でその選手の推定1RMから kg にする */
+ 範囲の中のどの値を使うかは、このアプリが決めた仮の値。重さは作る画面では「1RMの何パーセント」で持ち、
+ 送るときに選手ごとの基準1RM（最高の推定1RM）から kg の数値にして送る（2026-12-04）。
+ 基準1RMが出せない選手・種目だけは割合のまま送り、選手の携帯でその選手の基準1RMから kg にする */
 const AUTO_PICK = {strength:{sets:4, reps:4, pct:85, rest:'3分'}, hypertrophy:{sets:3, reps:10, pct:75, rest:'2分'}, endurance:{sets:2, reps:15, pct:60, rest:'60秒'}, power:{sets:4, reps:3, pct:50, rest:'3分'}, powerheavy:{sets:4, reps:3, pct:80, rest:'3分'}};
 const REST_CHIPS = [[30,'30秒'],[60,'60秒'],[90,'90秒'],[120,'2分'],[180,'3分'],[240,'4分'],[300,'5分']];
 function rangeMid(t){ const n = String(t||'').replace(/[〜~]/g,'–').match(/\d+(\.\d+)?/g); if(!n) return null; const a = Number(n[0]), b = n.length>1 && /–/.test(t) ? Number(n[1]) : a; return (a+b)/2; }
@@ -1449,17 +1463,34 @@ function autoRx(exId, p){ const e = EXMAP[exId]; if(!e || !p) return null; const
 function applyAuto(r, p){ const x = autoRx(r.exId, p); if(!x) return false; r.sets = x.sets; r.reps = x.reps; r.rest = x.rest; r.free = null;
   if(x.pct!=null){ r.pct = x.pct; r.kg = 0; } else { r.pct = null; if(x.kg0) r.kg = 0; } r.auto = p; return true; }
 /* コーチの行の表示 */
-const _coachRowTxtA = coachRowTxt; coachRowTxt = function(r){ const t = _coachRowTxtA(r); if(r.pct==null || (r.free&&r.free.kg)) return t; const bw = bwEx(EXMAP[r.exId]); return t.replace(/^[^×]*×/, '1RMの'+r.pct+'%'+(bw?'（体重込み）':'')+' ×'); };
-/* 選手ごとの重さの見込み（取り込んだ記録の推定1RMから） */
-function previewKg(r, names){ if(r.pct==null) return ''; const e = EXMAP[r.exId]; const key = shortName(e); const out = []; let none = 0;
-  names.forEach(n=>{ const S = rmSeries(n)[key]; if(!S || !S.length){ none++; return; } const best = Math.max(...S.map(x=>x.v)); out.push(n+' '+kg(roundPlate(best*r.pct/100))+' kg'); });
-  if(!out.length && !none) return ''; return '<span class="d" style="color:var(--ink)">'+(out.length?'見込み：'+esc(out.slice(0,3).join('、'))+(out.length>3?' ほか'+(out.length-3)+'人':''):'')+(none?(out.length?'。':'')+'推定1RMがまだない選手 '+none+'人は、重さを自分で決めます':'')+'</span>'; }
+const _coachRowTxtA = coachRowTxt; coachRowTxt = function(r){ const t = _coachRowTxtA(r); if(r.pct==null || r.kgRx || (r.free&&r.free.kg)) return t; const bw = bwEx(EXMAP[r.exId]); return t.replace(/^[^×]*×/, '1RMの'+r.pct+'%'+(bw?'（体重込み）':'')+' ×'); };
+/* ============ 処方の基準1RM（2026-12-04） ============
+   処方の重さは、その種目の「その時点までの最高の推定1RM」（基準1RM）に目的の割合をかけて出す。
+   軽い日の記録（直近の推定1RM）で処方を下げることはしない。基準1RMが上がれば、次の処方は自動で上がる（漸進性）。
+   コーチ側の基準1RMは baseRMOf：取り込んだ記録を rmSeries で集計するので、訂正した記録は訂正後の値で数え、
+   集計から外した記録（無効）は数えない。選手側の基準1RMは bestOf（自分の記録の最高）で、同じ定義にそろえる。
+   重さは 2.5kg 単位に丸める（roundPlate）。例：基準1RM 80kg × 最大筋力85% ＝ 68 → 67.5kg */
+function baseRMOf(name, exId){ const e = EXMAP[exId]; if(!e) return null; const S = rmSeries(name)[shortName(e)]; if(!S || !S.length) return null; return Math.max(...S.map(x=>x.v)); }
+/* 選手 name への、この行（割合の処方）の重さ（kg）。基準1RMが無い、割合でない、自分で決める行は null。
+   自重種目は、選手の体重（取り込んだ記録の直近の体重）を引いて「加える重さ」にする。体重が分からないときも null にして、
+   割合のまま送り、選手の端末でその選手の基準1RMと体重から出す */
+function rxKgFor(name, r){ if(!r || r.pct==null || (r.free && r.free.kg)) return null; const base = baseRMOf(name, r.exId); if(base==null) return null;
+  let add = 0; if(bwEx(EXMAP[r.exId])){ const bw = anaBW(srcRows(name)); if(!bw) return null; add = bw.w; }
+  return roundPlate(base*r.pct/100 - add); }
+/* 選手ごとの処方の重さ（基準1RMから。メニュー作りの行に出す） */
+function previewKg(r, names){ if(r.pct==null) return ''; const out = []; let none = 0, dev = 0;
+  names.forEach(n=>{ const k = rxKgFor(n, r); if(k!=null){ out.push(n+' '+kg(k)+' kg'); return; } if(baseRMOf(n, r.exId)==null) none++; else dev++; });
+  if(!out.length && !none && !dev) return ''; const many = out.length>8; const shown = many ? out.slice(0,3) : out;
+  return '<span class="d" style="color:var(--ink)">'+(out.length?'処方（基準1RMから）：'+esc(shown.join('、'))+(many?' ほか'+(out.length-3)+'人':''):'')+(none?(out.length?'。':'')+'基準1RMがまだない選手 '+none+'人は、重さを自分で決めます':'')+(dev?(out.length||none?'。':'')+dev+'人は選手の端末で基準1RMから出します':'')+'</span>'; }
 function roundPlate(v){ return Math.max(0, Math.round(v/2.5)*2.5); }
 /* 選手の携帯：受け取ったときに、その選手の推定1RMから kg にする */
 const _rowsFromRawA = rowsFromRaw; rowsFromRaw = function(raw){ const rows = _rowsFromRawA(raw); const src = raw.rows||[];
-  rows.forEach(r=>{ const s = src.find(x=>(x.exId||x.id)===r.exId && x.pct!=null && !(x.free&&x.free.kg)); if(s) r.pct = Number(s.pct); }); return rows; };
-/* 「今日のメニューに入れる」を押した時点の推定1RMで kg にする（受け取ったあとに増えた記録も使う） */
-function pctToKg(r, k){ if(r.pct==null || r.touched) return; const b = bestOf(r.exId, k);
+  rows.forEach(r=>{ const s = src.find(x=>(x.exId||x.id)===r.exId && x.pct!=null && !(x.free&&x.free.kg)); if(s) r.pct = Number(s.pct);
+    const s2 = src.find(x=>(x.exId||x.id)===r.exId && x.kgRx); if(s2){ r.kgRx = true; if(s2.kgBase!=null) r.kgBase = Number(s2.kgBase); } }); return rows; };
+/* 割合の処方を kg にする。コーチが送信時に基準1RMから出した重さ（kgRx）が入っていれば、その数値をそのまま使う。
+   入っていない（前の版で送った割合だけのメニュー）ときは、「今日のメニューに入れる」を押した時点の
+   自分の基準1RM（bestOf＝最高の推定1RM）から出す。直近の軽い日の推定1RMでは出さない */
+function pctToKg(r, k){ if(r.pct==null || r.touched || r.kgRx) return; const b = bestOf(r.exId, k);
   if(b){ const add = rowLoad(r, k); r.kg = roundPlate(b.v*r.pct/100 - add); if(r.noRm && r.free){ r.free.kg = false; if(!r.free.reps && !r.free.sets) r.free = null; } r.noRm = false; }
   else { r.free = Object.assign({}, r.free||{}, {kg:true}); r.noRm = true; } }
 const _applyInboxA = applyInbox; applyInbox = function(k, m){ (m.rows||[]).forEach(r=>pctToKg(r, k)); return _applyInboxA(k, m); };
@@ -1484,7 +1515,10 @@ const _drawCoachSheetA = drawCoachSheet; drawCoachSheet = function(){ _drawCoach
    コーチの直すシート：対象の選手の前回の重さ（と推定1RM）を出す。
    選手の記録シート：「選手に決めさせる」のとき、前回の記録と「重さを決めてください」を出す */
 function teamLastWeight(n, exId){ if(!n) return null; let best = null; srcRows(n).forEach(x=>{ if(String(x['種類']) !== '記録' || String(x['種目ID'] || '') !== exId) return; const k = rowDate(x); if(!k) return; if(best && k < best.k) return; const ws = []; String(x['セットの内容'] || '').replace(/([\d.]+)kg×(\d+)/g, (m, w) => { ws.push(Number(w)); return m; }); if(!ws.length) return; best = { k, w: Math.max.apply(null, ws), e1rm: Number(x['推定1RM']) || null }; }); return best; }
-const _drawCoachSheetRef = drawCoachSheet; drawCoachSheet = function(){ _drawCoachSheetRef(); const d = draft(); const r = (d.rows || []).find(x => csh && x.rid === csh.rid); if(!r) return; const n = (typeof czWho === 'function') ? czWho(d) : ((d.to || [])[0] || ''); const ref = teamLastWeight(n, r.exId); if(!ref) return; const first = $('#sheet').querySelector('.sheetin > div'); if(first) first.insertAdjacentHTML('afterend', '<p class="sub" style="margin-top:6px">' + esc(n) + 'の前回（' + md(ref.k) + '）：' + kg(ref.w) + ' kg' + (ref.e1rm ? '　推定1RM ' + kg(ref.e1rm) + ' kg' : '') + '</p>'); };
+const _drawCoachSheetRef = drawCoachSheet; drawCoachSheet = function(){ _drawCoachSheetRef(); const d = draft(); const r = (d.rows || []).find(x => csh && x.rid === csh.rid); if(!r) return; const n = (typeof czWho === 'function') ? czWho(d) : ((d.to || [])[0] || ''); const ref = teamLastWeight(n, r.exId); let extra = '';
+  /* 割合の処方なら、対象の選手の基準1RMから出した数値も出す（2026-12-04） */
+  if(r.pct != null && n){ const base = baseRMOf(n, r.exId); if(base != null){ const k = rxKgFor(n, r); extra = '<p class="sub" style="margin-top:6px">' + esc(n) + 'の処方：基準1RM ' + kg(base) + ' kg × ' + r.pct + '% ＝ ' + (k != null ? kg(k) + ' kg' : '選手の端末で計算します') + '</p>'; } }
+  if(!ref && !extra) return; const first = $('#sheet').querySelector('.sheetin > div'); if(first) first.insertAdjacentHTML('afterend', (ref ? '<p class="sub" style="margin-top:6px">' + esc(n) + 'の前回（' + md(ref.k) + '）：' + kg(ref.w) + ' kg' + (ref.e1rm ? '　推定1RM ' + kg(ref.e1rm) + ' kg' : '') + '</p>' : '') + extra); };
 const _drawSheetFree = drawSheet; drawSheet = function(){ _drawSheetFree(); if(typeof sh === 'undefined' || !sh) return; const d = day(sh.k); const r = d.rows.find(x => x.rid === sh.rid); if(!r || !r.free || !r.free.kg || r.touched) return; const notes = document.querySelectorAll('#sheet .note'); for(const el of notes){ if(el.textContent.includes('自分で決める')){ const last = lastOf(r.exId, sh.k); el.innerHTML = '<strong>重さを決めてください。</strong>' + (last ? '前回（' + md(last.k) + '）は ' + esc(rowTxt(last.r)) + ' でした。' : 'この種目は初めてです。') + 'やった数字を入れてください。'; break; } } };
 
 /* コーチの画面：目的のプルダウンを「1 種目を選ぶ」に置き、選ぶと全部の種目に自動で入れる */
@@ -2666,7 +2700,7 @@ VIEWS.coach = ()=>{ const d = draft(); const tk = today(); const live = (db.sent
     '<div class="chips" role="group" aria-label="日付をすぐ選ぶ" style="margin-top:8px">'+[0,1,2,3,4,5,6].map(i=>{ const k = addDays(tk,i); return '<button type="button" class="chip" data-czday="'+k+'" aria-pressed="'+(k===dt)+'" aria-label="'+wdTxt(k)+(i===0?'、今日':'')+'">'+(i===0?'今日':Number(k.split('-')[2])+'日'+WD[new Date(k+'T12:00:00').getDay()])+'</button>'; }).join('')+'</div>'+
     '<p class="cz-when">'+(later ? wdTxt(dt)+'になると、選手のアプリに出ます。それまで選手には見えません（予約）。' : past ? wdTxt(dt)+'は過ぎた日です。選手にはすぐ出ます。' : '今日のメニューとして、すぐ選手に届きます。')+'</p>'+
     '<label class="f" for="cNote">選手へのひとこと（なくてもかまいません）</label><input type="text" class="txt" id="cNote" value="'+esc(d.note)+'" placeholder="例：引く種目を増やしました">'+
-    '<p class="sub">'+(ready ? '受け取った選手の携帯では、その選手の推定1RMから重さが入ります。' : '選手と種目がそろうと押せます。')+'</p>'+
+    '<p class="sub">'+(ready ? '送るときに、選手ごとの基準1RM（いちばん良い推定1RM）から重さを計算して入れます。' : '選手と種目がそろうと押せます。')+'</p>'+
     '<button type="button" class="cta" id="cSend" '+(ready?'':'disabled aria-disabled="true"')+'>'+(ready ? whoT+'に '+d.rows.length+'種目'+(coolOn(d)?'とクールダウン':'')+(d.editMid?'を直して送る':later?'を'+wdTxt(dt)+'に予約':'を送る') : '送る')+'</button>'+
     '<div class="cz-plan">'+
       (ready ? '<button type="button" class="ghost" id="cSendNext">'+(later||d.editMid?'予約して':'送って')+'、続けて'+wdTxt(addDays(dt,1))+'のメニューを作る</button>' : '')+
@@ -2862,6 +2896,7 @@ joinPing();
 
 /* 更新のお知らせ：新しい版になったら最初の画面に説明を出す。更新のたびに APP_NEWS の先頭へ1件足す */
 const APP_NEWS = [
+   { v:'20261204a', date:'12月4日', items:[     '処方の重さは、その種目でいちばん良い推定1RM（基準1RM）から出すようにしました。軽い日の記録で処方が下がることはありません',     'メニューを送るときに、選手ごとに重さ（kg）を計算して入れるようにしました。送ったメニュー一覧でも、選手ごとの重さが見られます'   ] },
    { v:'20261203a', date:'12月3日', items:[     '設定に「カード未登録の種目」の一覧を追加しました。その端末で登録したイラストも数えて、本当に何も出ない種目だけを表示します。'   ] },
    { v:'20261202d', date:'12月2日', items:[     'コーチの端末で登録していたイラスト34種目分とYouTubeリンク36種目分をアプリに組み込みました。選手の端末でもそのまま見られます。'   ] },
    { v:'20261202c', date:'12月2日', items:[     'カードのなかった10種目（ストラドルジャンプ、デプスジャンプ、タックジャンプ、Lシット、壁倒立保持、マッスルアップ、シュリンプスクワット、キャットカウ、片脚立位・閉眼、メディシンボール チェストパス）に、イラストと説明（主動筋・協働筋・安定筋・関節の動き・運動面と軸を含む全10欄）をアプリに組み込みました。選手の端末でもそのまま見られます。'   ] },
@@ -3064,14 +3099,10 @@ VIEWS.big3 = ()=>{ const ser = big3Series(); return { title:'BIG3とグラフ', 
   BIG3.map(l=>{ const s = liftSeries(l.ids); return '<h2>'+l.name+'のベストの伸び</h2>'+(s.length >= 2 ? lineSVGk(s, l.name+'の推定1RMの推移') : '<p class="sub">'+(s.length ? 'いまのベストは '+kg(s[s.length-1].v)+' kgです。もう1回記録するとグラフが出ます。' : 'まだ記録がありません。')+'</p>'); }).join(''), after(){} }; };
 ROOTS.push('big3');
 const _resultB3 = VIEWS.result; VIEWS.result = ()=>{ const v = _resultB3(); v.html = big3CardHTML()+'<button type="button" class="ghost" data-go="big3" style="width:100%;margin:4px 0 14px">BIG3のグラフを大きく見る</button>'+v.html; return v; };
-function nextBarHTML(){ if(isCoach() || !db.ready) return ''; const k = curDay(); const d = day(k); const step = stepOf(k); let label, act;
-  if(step === 1){ label = '① 練習前を記録する'; act = 'pre'; }
-  else if(step === 2){ if(!d.rows.length){ const inbox = inboxFor(k); if(inbox.length){ label = '② 届いたメニューを使う（'+menuCnt(inbox[0])+'）'; act = 'inbox'; } else { label = '② 種目を選んでメニューを作る'; act = 'pick'; } }
-    else { const r = d.rows.find(x=>!x.status); label = '② 次は「'+shortName(EXMAP[r.exId])+'」を記録する'; act = 'row:'+r.rid; } }
-  else if(step === 3){ label = '③ 今日の練習を終える'; act = 'fin'; }
-  else { label = 'おつかれさまです。BIG3とグラフを見る'; act = 'big3'; }
+function nextBarHTML(){ if(isCoach() || !db.ready) return ''; const k = curDay(); const d = day(k); const step = stepOf(k);
+  /* 手順の表示はこの1行だけにする。大きな赤い帯（次にやることボタン）は、各セクション内のボタンと内容が重なるので出さない */
   const steps = ['①練習前','②メニュー','③終える'].map((t,i)=> step === i+1 ? '<b style="color:#10151B">'+t+'</b>' : (step > i+1 || step === 4 ? t+' ✓' : t)).join(' → ');
-  return '<div style="position:sticky;top:0;z-index:7;background:var(--bg);padding:8px 0 6px"><button type="button" class="cta" data-next="'+act+'" style="width:100%;min-height:60px;font-size:1.12rem">'+esc(label)+'</button><p class="sub" style="margin:6px 0 0;text-align:center">'+steps+(step === 2 && d.rows.length ? '　'+d.rows.filter(r=>r.status).length+'/'+d.rows.length+' 種目おわり' : '')+'</p></div>'; }
+  return '<div style="position:sticky;top:0;z-index:7;background:var(--bg);padding:8px 0 6px"><p class="sub" style="margin:0;text-align:center">'+steps+(step === 2 && d.rows.length ? '　'+d.rows.filter(r=>r.status).length+'/'+d.rows.length+' 種目おわり' : '')+(step === 4 ? '　おつかれさまです' : '')+'</p></div>'; }
 function nextAct(act){ const k = curDay(); const d = day(k);
   if(act === 'pre'){ const h = $('#pg1'); if(h) h.scrollIntoView({ behavior:'smooth', block:'start' }); const i = $('#preBw'); if(i) setTimeout(()=>i.focus(), 350); return; }
   if(act === 'inbox'){ const inbox = inboxFor(k); if(inbox.length){ applyInbox(k, inbox[0]); save(); render(false); } return; }
@@ -3080,6 +3111,8 @@ function nextAct(act){ const k = curDay(); const d = day(k);
   if(act === 'big3'){ go('big3'); return; }
   if(act.indexOf('row:') === 0){ openRow(k, act.slice(4)); return; } }
 const _todayNext = VIEWS.today; VIEWS.today = ()=>{ const v = _todayNext(); const bar = nextBarHTML(); if(bar){ v.html = bar+v.html; const a0 = v.after || (()=>{}); v.after = ()=>{ a0(); const b = document.querySelector('[data-next]'); if(b) b.addEventListener('click', ()=>nextAct(b.dataset.next)); }; } return v; };
+/* 練習前が済んだあとの1行表示（.preline）の見た目 */
+(function(){ const st = document.createElement('style'); st.textContent = '.preline{display:flex;align-items:center;gap:10px;flex-wrap:wrap;border:1px solid var(--line);border-radius:10px;background:var(--soft);padding:8px 12px;margin:14px 0 0;font-size:.95rem}.preline .link{margin-left:auto}'; document.head.appendChild(st); })();
 
 /* ============ コーチ：ハブ＋送ったメニュー一覧・比較・カレンダー・提案 ============ */
 ROOTS.push('sent', 'cmp', 'acal', 'prop');
@@ -3093,8 +3126,12 @@ function lineSVG2(d1, d2, n1, n2){ const dates = [...new Set([...d1, ...d2].map(
   const line = (s, c)=>'<polyline fill="none" stroke="'+c+'" stroke-width="3" points="'+s.map(p=>px(p.k).toFixed(1)+','+py(p.v).toFixed(1)).join(' ')+'"/>'+s.map(p=>'<circle cx="'+px(p.k).toFixed(1)+'" cy="'+py(p.v).toFixed(1)+'" r="3.5" fill="'+c+'"/>').join('');
   return '<div class="svgbox"><svg viewBox="0 0 '+W+' '+H+'" width="100%" role="img" aria-label="1RMの比較グラフ"><text x="4" y="14" fill="#C8102E" font-size="12" font-weight="700">― '+esc(n1)+'（ベスト '+kg(Math.max(...s1.map(p=>p.v)))+' kg）</text><text x="4" y="30" fill="#2F6FB8" font-size="12" font-weight="700">― '+esc(n2)+'（ベスト '+kg(Math.max(...s2.map(p=>p.v)))+' kg）</text>'+line(s1, '#C8102E')+line(s2, '#2F6FB8')+'<text x="4" y="'+(H-4)+'" fill="#7A8494" font-size="11">'+dates[0].slice(5).replace('-', '/')+'</text><text x="'+(W-46)+'" y="'+(H-4)+'" fill="#7A8494" font-size="11">'+dates[dates.length-1].slice(5).replace('-', '/')+'</text></svg></div>'; }
 
+/* 送ったメニュー一覧に出す、選手ごとの重さ。送信時に出した数値（kgBy）を優先し、無いメニュー（前の版で送ったもの）は
+   いまの取り込んだ記録の基準1RMから出し直す。割合でない行は、送った重さそのものを出す */
+function sentKgTxt(m, r){ const ks = (m.to || []).map(who=>{ const stored = m.kgBy && m.kgBy[who] ? m.kgBy[who][r.exId] : null; const k = stored != null ? stored : rxKgFor(who, r); return k == null ? null : who+' '+kg(k)+' kg'; }).filter(Boolean);
+  if(ks.length) return '（'+ks.join('、')+'）'; if(r.pct == null && Number(r.kg) > 0) return '（'+kg(Number(r.kg))+' kg）'; return ''; }
 VIEWS.sent = ()=>{ const list = (db.sentMenus || []).filter(m => !m.cancel).slice().reverse(); return { title:'送ったメニュー一覧', html:
-  (list.length ? '<ul class="rows">'+list.map(m=>'<li class="row"><span class="rmain"><strong>'+wdTxt(m.date)+'</strong>'+(m.date>today()?'<span class="tag warn">予約</span>':'<span class="tag">送信済み</span>')+'<span class="d">'+esc((m.to || []).join('、'))+'<br>'+(m.rows || []).map(r=>esc(r.name || shortName(EXMAP[r.exId] || { name:'' }))).join('、')+(m.note ? '<br>メモ：'+esc(m.note) : '')+'</span></span><span style="display:flex;flex-direction:column;gap:6px"><button type="button" class="ghost sm" data-sreuse="'+esc(m.mid)+'">もう一度使う</button><button type="button" class="ghost sm" data-sedit="'+esc(m.mid)+'">直す</button><button type="button" class="ghost sm" data-sdel="'+esc(m.mid)+'">取り消す</button></span></li>').join('')+'</ul>'
+  (list.length ? '<ul class="rows">'+list.map(m=>'<li class="row"><span class="rmain"><strong>'+wdTxt(m.date)+'</strong>'+(m.date>today()?'<span class="tag warn">予約</span>':'<span class="tag">送信済み</span>')+'<span class="d">'+esc((m.to || []).join('、'))+'<br>'+(m.rows || []).map(r=>esc(r.name || shortName(EXMAP[r.exId] || { name:'' }))+esc(sentKgTxt(m, r))).join('、')+(m.note ? '<br>メモ：'+esc(m.note) : '')+'</span></span><span style="display:flex;flex-direction:column;gap:6px"><button type="button" class="ghost sm" data-sreuse="'+esc(m.mid)+'">もう一度使う</button><button type="button" class="ghost sm" data-sedit="'+esc(m.mid)+'">直す</button><button type="button" class="ghost sm" data-sdel="'+esc(m.mid)+'">取り消す</button></span></li>').join('')+'</ul>'
   : '<p class="sub">まだ送ったメニューがありません。メニュー作りの画面から送ると、ここに残ります。</p>'),
   after(){ document.querySelectorAll('[data-sreuse]').forEach(b=>b.addEventListener('click', ()=>{ reuseMenu(b.dataset.sreuse); go('coach'); }));
     document.querySelectorAll('[data-sedit]').forEach(b=>b.addEventListener('click', ()=>{ editReserved(b.dataset.sedit); go('coach'); }));

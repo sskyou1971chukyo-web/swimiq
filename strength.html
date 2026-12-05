@@ -415,7 +415,7 @@ const D = {"REFS":{"hpsc2026":"日本スポーツ振興センター ハイパフ
 const EX = D.EX, EXMAP = Object.fromEntries(EX.map(e=>[e.id,e]));
 const REFS = D.REFS, REF_KIND = D.REF_KIND, REF_URL = D.REF_URL, REF_NOTE = D.REF_NOTE, REF_WARN = D.REF_WARN, EVID = D.EVID, REF_ORDER = D.REF_ORDER;
 const CATS = D.CATS, PARTS = D.PARTS, PLACES = D.PLACES, STROKE_LABEL = D.STROKE_LABEL, BODY_VIEWS = D.BODY_VIEWS, BODY_MAP = D.BODY_MAP;
-const APP_VER = '2026-12-04 処方は基準1RMから・ロウの画像動画削除';
+const APP_VER = '2026-12-04 処方は基準1RMから・ロウの画像動画削除・体重確認と出どころ';
 const SYNC_URL = D.SYNC_URL;
 const LV_STAR = {direct:'⭐⭐⭐', related:'⭐⭐', none:'⭐'}, LV_N = {direct:3, related:2, none:1};
 const LV_LABEL = {direct:'この種目を調べた論文あり', related:'関連する研究または書籍', none:'伝統的な練習（論文は未確認）'};
@@ -593,7 +593,20 @@ VIEWS.today = ()=>{
       document.querySelectorAll('[data-step]').forEach(b=>b.addEventListener('click',()=>{ const i = $('#'+b.dataset.step); const v = (num(i.value)==null ? (b.dataset.step==='preBw' ? (bw?Number(bw.w):60) : 7) : Number(i.value)) + Number(b.dataset.d); i.value = r1(v); }));
       document.querySelectorAll('[data-fat]').forEach(b=>b.addEventListener('click',()=>{ document.querySelectorAll('[data-fat]').forEach(x=>x.setAttribute('aria-pressed', x===b ? String(x.getAttribute('aria-pressed')!=='true') : 'false')); }));
       const pf = $('#preF'); if(pf) pf.addEventListener('submit',ev=>{ ev.preventDefault(); const bwv = num($('#preBw').value), sl = num($('#preSl').value); const fb = document.querySelector('[data-fat][aria-pressed=true]'); const fat = fb ? Number(fb.dataset.fat) : null;
-        if(bwv!=null) setBW(k, bwv); d.pre = {bw:bwv, sleep:sl, fat, skipped:false}; save(); say('練習前の記録を入れました'); render(false); $('#pg2').focus(); });
+        const doSave = ()=>{ if(bwv!=null) setBW(k, bwv); d.pre = {bw:bwv, sleep:sl, fat, skipped:false}; save(); say('練習前の記録を入れました'); render(false); $('#pg2').focus(); };
+        /* 体重の跳び確認（2026-12-05）：その日より前で一番新しい登録から5kg以上変わっていたら、保存の前に確認する。
+           同じ日の入れ直しは前日以前と比べるので、打ち間違いの修正では止まらない。初回登録は確認しない */
+        const prevB = bwv==null ? null : (db.bw||[]).filter(x=>x.date<k).sort((a,b)=>a.date<b.date?1:-1)[0];
+        if(prevB && Math.abs(bwv-Number(prevB.w))>=5){
+          const old = document.querySelector('#bwJumpBox'); if(old) old.remove();
+          const box = document.createElement('div'); box.id = 'bwJumpBox'; box.className = 'note warn'; box.style.marginTop = '10px';
+          box.innerHTML = '<strong>確認です。</strong>前回（'+md(prevB.date)+'）の体重は '+kg(Number(prevB.w))+' kg でした。'+kg(bwv)+' kg で合っていますか？' +
+            '<div class="stack two" style="margin-top:8px"><button type="button" class="cta" id="bwJumpYes">合っている</button><button type="button" class="ghost" id="bwJumpNo">直す</button></div>';
+          pf.appendChild(box); box.scrollIntoView({block:'center'});
+          document.querySelector('#bwJumpYes').addEventListener('click', ()=>{ box.remove(); doSave(); });
+          document.querySelector('#bwJumpNo').addEventListener('click', ()=>{ box.remove(); const i = $('#preBw'); if(i) i.focus(); });
+          return; }
+        doSave(); });
       const ps = $('#preSkip'); if(ps) ps.addEventListener('click',()=>{ d.pre = {bw:null, sleep:null, fat:null, skipped:true}; save(); render(false); $('#pg2').focus(); });
       const pe = $('#preEdit'); if(pe) pe.addEventListener('click',()=>{ d.pre = null; save(); render(false); $('#preBw').focus(); });
       document.querySelectorAll('[data-edit]').forEach(b=>b.addEventListener('click',()=>openRow(k, b.dataset.edit)));
@@ -1374,6 +1387,7 @@ function rmHTML(n){ const S = rmSeries(n); const names = Object.keys(S).sort((a,
   const diff = r1(last.v-first.v), pct = first.v ? r1((last.v/first.v-1)*100) : 0;
   return '<h2 id="rmH" tabindex="-1">推定1RM</h2><label class="f" for="rmSel">種目を選ぶ（'+names.length+'種目、最近やった順）</label><select class="txt" id="rmSel">'+names.map(x=>{ const z = S[x][S[x].length-1]; return '<option value="'+esc(x)+'"'+(x===sel?' selected':'')+'>'+esc(x)+'　最新 '+kg(z.v)+' kg</option>'; }).join('')+'</select>'+
     '<ul class="tiles"><li><span class="big">'+kg(last.v)+'<small>kg</small></span><span class="sub">最新（'+md(last.k)+'）</span></li><li><span class="big">'+kg(best.v)+'<small>kg</small></span><span class="sub">最高（'+md(best.k)+'）</span></li></ul>'+
+    (function(){ const ov = (typeof over10Of === 'function') ? over10Of(sel, srcRows(n)) : 0; return ov ? '<p class="sub">直近は'+ov+'回できています（10回超え）。推定1RMは10回以内で出すので、次は重さを加えると数字に残ります。</p>' : ''; })()+
     (L.length>1 ? '<p>初回（'+md(first.k)+'）の '+kg(first.v)+' kg から '+(diff>0?'<strong style="color:var(--green)">プラス '+kg(diff)+' kg（'+pct+'パーセント）</strong>':diff<0?'<strong style="color:var(--red)">マイナス '+kg(-diff)+' kg（'+(-pct)+'パーセント）</strong>':'変わっていません')+'　記録 '+L.length+'日</p>'+lineSVG(L.map(x=>[new Date(x.k+'T12:00:00').getTime(), x.v]),'#C8102E',' kg') : '<p class="sub">記録は1日だけです。2日以上になるとグラフが出ます。</p>')+
     '<details class="more"><summary>この種目の記録（'+L.length+'日）</summary><div class="inner"><ul class="rows">'+L.slice().reverse().map(x=>'<li class="row" style="grid-template-columns:1fr"><span class="rmain"><strong>'+md(x.k)+'　'+kg(x.v)+' kg</strong><span class="d">'+esc(x.sets)+'</span></span></li>').join('')+'</ul></div></details>'+
     '<p class="sub">推定1RMは、重さと回数（10回以内）から Epley の式で出した目安です。同じ日に何度か記録したときは、いちばん高い値を使っています。</p>'; }
@@ -2056,7 +2070,31 @@ function anaCount(rows, from, to){ const dayP = {}; rows.forEach(x=>{ if(String(
   rows.forEach(x=>{ if(String(x['種類'])==='練習'){ const k = rowDate(x); if(k && k>=from && k<=to) days.add(k); } });
   return {P, Pt, push, total, days:days.size}; }
 function anaPct(v, t){ return t ? Math.round(v/t*100) : 0; }
-function anaRM(n, from){ const S = rmSeries(n); const td = today(); const out = [];
+/* 推定1RMの出どころ（2026-12-05）：その値を出したセットを小さく出す。
+   自重種目は、当時の体重（調子の記録に残っている分）で計算が合うと確かめられたときだけ「・体重○kg」を付ける。
+   確かめられないときはセットだけを出す（数字を作らない） */
+function bwHistOf(rows){ const out = []; rows.forEach(x=>{ if(String(x['種類'])!=='調子') return; const m = String(x['メモ']||'').match(/体重\s*([\d.]+)/); if(!m) return; const k = rowDate(x); if(k) out.push({k, w:Number(m[1])}); }); return out.sort((a,b)=>a.k<b.k?-1:1); }
+function provTxt(name, pt, hist){ if(!pt || !pt.sets) return '';
+  const e = EX.find(x=>shortName(x)===name) || null; const isBw = !!(e && bwEx(e) && !partEx(e));
+  const S = anaParseSets(pt.sets); if(!S.length) return '';
+  const fmt = (s, B)=> isBw ? ((s.w>0 ? '追加'+kg(s.w)+'kg×'+s.r+'回' : '体重のみ×'+s.r+'回') + (B!=null ? '・体重'+kg(B)+'kg' : '')) : kg(s.w)+'kg×'+s.r+'回';
+  if(!isBw){ let best = null, bv = -1; S.forEach(s=>{ const v = e1rm(s.w, s.r); if(v!=null && v>bv){ bv = v; best = s; } });
+    return best && bv===pt.v ? fmt(best) : ''; }
+  const before = hist.filter(h=>h.k<=pt.k); const B = before.length ? before[before.length-1].w : null;
+  if(B!=null){ let best = null, bv = -1; S.forEach(s=>{ const v = e1rm(s.w+B, s.r); if(v!=null && v>bv){ bv = v; best = s; } });
+    if(best && bv===pt.v) return fmt(best, B); }
+  /* 当時の体重が確かめられない：既知の体重にいちばん近い値で出るセットだけを示す（体重は付けない） */
+  const ref = hist.length ? hist[hist.length-1].w : 60;
+  let best = null, bd = 1e9; S.forEach(s=>{ if(!(s.r>0) || s.r>10) return; const tot = s.r===1 ? pt.v : pt.v/(1+s.r/30); const d = Math.abs((tot-s.w)-ref); if(d<bd){ bd = d; best = s; } });
+  return best ? fmt(best) : ''; }
+/* 10回超えの頭打ち（2026-12-05）：自重種目で、直近の実施日に10回を超えるセットがあり、その日は推定1RMが出ていない */
+function over10Of(name, rows){ const e = EX.find(x=>shortName(x)===name) || null; if(!e || !bwEx(e) || partEx(e)) return 0;
+  let lastK = '', maxR = 0, hasRM = false;
+  rows.forEach(x=>{ if(String(x['種類'])!=='記録') return; if(shortName({name:String(x['種目']||'')})!==name) return; const k = rowDate(x); if(!k) return;
+    if(k>lastK){ lastK = k; maxR = 0; hasRM = false; }
+    if(k===lastK){ anaParseSets(x['セットの内容']).forEach(s=>{ if(s.r>maxR) maxR = s.r; }); if(Number(x['推定1RM'])>0) hasRM = true; } });
+  return (!hasRM && maxR>10) ? maxR : 0; }
+function anaRM(n, from){ const S = rmSeries(n); const td = today(); const out = []; const rows = srcRows(n); const hist = bwHistOf(rows);
   Object.keys(S).forEach(name=>{ const L = S[name]; const first = L[0], last = L[L.length-1]; const best = L.reduce((a,b)=>b.v>a.v?b:a, L[0]);
     const before = L.filter(x=>x.k<from); const bBest = before.length ? Math.max(...before.map(x=>x.v)) : null; const inWin = L.filter(x=>x.k>=from);
     let st, cls;
@@ -2064,7 +2102,8 @@ function anaRM(n, from){ const S = rmSeries(n); const td = today(); const out = 
     else if(bBest==null){ st = '記録を始めたところ'; cls = ''; }
     else if(Math.max(...inWin.map(x=>x.v))>bBest){ st = '伸びた'; cls = 'ok'; }
     else { st = '止まった'; cls = 'bad'; }
-    out.push({name, first, last, best, diff:bBest==null||!inWin.length ? null : r1(Math.max(...inWin.map(x=>x.v))-bBest), st, cls, n:L.length}); });
+    out.push({name, first, last, best, diff:bBest==null||!inWin.length ? null : r1(Math.max(...inWin.map(x=>x.v))-bBest), st, cls, n:L.length,
+      provBest: provTxt(name, best, hist), provLast: provTxt(name, last, hist), over10: over10Of(name, rows)}); });
   return out.sort((a,b)=>a.last.k<b.last.k?1:a.last.k>b.last.k?-1:a.name.localeCompare(b.name,'ja')); }
 function anaBar(C){ const t = ANA_P.reduce((s,p)=>s+(C.P[p[0]]||0),0); if(!t) return '';
   const lab = ANA_P.filter(p=>C.P[p[0]]).map(p=>p[1]+' '+anaPct(C.P[p[0]],t)+'パーセント').join('、');
@@ -2103,8 +2142,8 @@ function anaHTML(n){ const rows = srcRows(n); const td = today(); const from = a
   const partH = '<h3 class="anah">部位ごとのセット数</h3><div class="scroll"><table class="anat"><thead><tr><th scope="col">部位</th><th scope="col">セット</th><th scope="col" style="width:35%">量</th><th scope="col">前4週</th></tr></thead><tbody>'+
     PARTS.map(p=>{ const v = C.Pt[p.k]||0, q = Q.Pt[p.k]||0; return '<tr><th scope="row">'+esc(p.name)+'</th><td>'+(v?v:'<span class="tag bad">0</span>')+'</td><td><span class="anamini" aria-hidden="true"><span style="width:'+(v/mx*100)+'%"></span></span></td><td>'+q+'</td></tr>'; }).join('')+'</tbody></table></div>';
   const rmH = '<h3 class="anah">推定1RM</h3>'+(R.length ? '<div class="scroll"><table class="anat"><thead><tr><th scope="col">種目</th><th scope="col">最新</th><th scope="col">最高</th><th scope="col">4週の変化</th></tr></thead><tbody>'+
-    R.map(x=>'<tr><th scope="row">'+esc(x.name)+'<span class="sub anasub">初回 '+kg(x.first.v)+' kg（'+md(x.first.k)+'）</span></th><td>'+kg(x.last.v)+' kg<span class="sub anasub">'+md(x.last.k)+'</span></td><td><strong>'+kg(x.best.v)+' kg</strong>'+(bw&&bw.w?'<span class="sub anasub">体重比 '+r1(x.best.v/bw.w)+'</span>':'')+'</td><td>'+(x.diff==null?'—':x.diff>0?'<span style="color:var(--green);font-weight:700">＋'+kg(x.diff)+' kg</span>':x.diff<0?'<span style="color:var(--red);font-weight:700">−'+kg(-x.diff)+' kg</span>':'0 kg')+(x.cls?'<span class="tag '+x.cls+'" style="display:table;margin:4px 0 0">'+x.st+'</span>':'<span class="sub anasub">'+x.st+'</span>')+'</td></tr>').join('')+'</tbody></table></div>'+
-    '<p class="sub">4週の変化は、直近4週間の最高と、それより前の最高の差です。'+(bw?'体重比は '+md(bw.k)+' の体重 '+bw.w+' kg で計算しています。':'体重の記録が無いので、体重比は出していません。')+'</p>'
+    R.map(x=>'<tr><th scope="row">'+esc(x.name)+'<span class="sub anasub">初回 '+kg(x.first.v)+' kg（'+md(x.first.k)+'）</span>'+(x.over10?'<span class="sub anasub">10回超え（'+x.over10+'回）・次は加重を</span>':'')+'</th><td>'+kg(x.last.v)+' kg<span class="sub anasub">'+md(x.last.k)+'</span>'+(x.provLast?'<span class="sub anasub">'+esc(x.provLast)+'</span>':'')+'</td><td><strong>'+kg(x.best.v)+' kg</strong>'+(bw&&bw.w?'<span class="sub anasub">体重比 '+r1(x.best.v/bw.w)+'</span>':'')+(x.provBest?'<span class="sub anasub">'+esc(x.provBest)+'</span>':'')+'</td><td>'+(x.diff==null?'—':x.diff>0?'<span style="color:var(--green);font-weight:700">＋'+kg(x.diff)+' kg</span>':x.diff<0?'<span style="color:var(--red);font-weight:700">−'+kg(-x.diff)+' kg</span>':'0 kg')+(x.cls?'<span class="tag '+x.cls+'" style="display:table;margin:4px 0 0">'+x.st+'</span>':'<span class="sub anasub">'+x.st+'</span>')+'</td></tr>').join('')+'</tbody></table></div>'+
+    '<p class="sub">4週の変化は、直近4週間の最高と、それより前の最高の差です。最新・最高の下の小さい文字は、その値を出したセットです（自重種目は、当時の体重が確かめられたときだけ体重も付けます）。'+(bw?'体重比は '+md(bw.k)+' の体重 '+bw.w+' kg で計算しています。':'体重の記録が無いので、体重比は出していません。')+'</p>'
     : '<p class="sub">10回以内の重さの記録があると出ます。</p>');
   const why = '<details class="more"><summary>この表の決め方と根拠</summary><div class="inner">'+
     '<p>目的は、可動性と肩のインナーの種目をリカバリー、ジャンプ、クイックリフト、メディシンボールをパワーとしています。重りの種目は、メニューに目的が付いていればその目的、付いていなければセットごとの回数で分けます。1回から5回は最大筋力、6回から12回は筋肥大（ACSM 2009、NSCA の目安）、13回以上は筋持久力です。13回から15回を筋持久力に入れるのはこのアプリの仮の設定です（ACSM は15回を超える回数としています）。重さ（1RMに対する割合）は見ていません。</p>'+
@@ -2140,6 +2179,7 @@ function recentDaysHTML(n){ const days = {}; srcRows(n).forEach(x=>{ const k = r
 const _athleteRec = VIEWS.athlete; VIEWS.athlete = cur=>{ const v = _athleteRec(cur); v.html = recentDaysHTML(cur.id) + v.html; return v; };
 /* ============ おかしい記録の点検と、集計からの除外（2026-11-28） ============
    検出：その選手のその種目の他の日と比べて、推定1RMが2倍以上かつ20kg以上大きい記録。
+   2026-12-05に条件を追加：最高が直近4週の最高より15kg以上高い記録（体重の登録間違いで昔の最高だけが飛び抜けている型）。
    除外：コーチが「集計から外す」と、種類「無効」の記録として共有され、全コーチ端末の推定1RM・グラフ・分析から外れる。元の記録は消えない */
 function exclKey(x){ const u = String(x['uid'] || '').trim(); if(u) return 'u:' + u; return 'c:' + [String(x['選手'] || '').trim(), rowDate(x) || '', String(x['種目ID'] || ''), String(x['種目'] || ''), String(x['推定1RM'] || '')].join('|'); }
 function isExcluded(x){ return !!(db.exclMap && db.exclMap[exclKey(x)]); }
@@ -2156,12 +2196,21 @@ function flagScan(n){ const byName = {}; srcRows(n).forEach(x=>{ if(String(x['�
   Object.keys(byName).forEach(nm=>{ const pts = Object.values(byName[nm]).sort((a, b) => a.k < b.k ? -1 : 1);
     pts.forEach(p=>{ if(isExcluded(p.x)){ excl.push({ nm, k: p.k, v: p.v, key: exclKey(p.x) }); return; }
       const others = pts.filter(q => q.k !== p.k).map(q => q.v); if(!others.length) return; const med = others.slice().sort((a, b) => a - b)[Math.floor(others.length / 2)];
-      if(p.v >= med * 2 && p.v - med >= 20) flags.push({ nm, k: p.k, v: p.v, med, key: exclKey(p.x), sets: String(p.x['セットの内容'] || '') }); }); });
+      if(p.v >= med * 2 && p.v - med >= 20) flags.push({ nm, k: p.k, v: p.v, med, key: exclKey(p.x), sets: String(p.x['セットの内容'] || '') }); });
+    /* 最高が直近4週より15kg以上高い（2026-12-05）。直近4週に記録が無い種目は「やっていない」なので出さない。
+       1種目1件で、最高を出した一番新しい日を出す。集計から外した記録は最高にも直近にも数えない */
+    const live = pts.filter(p => !isExcluded(p.x));
+    if(live.length){ const from = addDays(today(), -(ANA_DAYS - 1));
+      const inWin = live.filter(p => p.k >= from);
+      if(inWin.length){ const best = live.reduce((a, b) => b.v >= a.v ? b : a, live[0]);
+        const recentBest = Math.max(...inWin.map(p => p.v));
+        if(best.v - recentBest >= 15 && !flags.some(f => f.key === exclKey(best.x)))
+          flags.push({ nm, k: best.k, v: best.v, why: '最高が直近4週より' + kg(r1(best.v - recentBest)) + 'kg高い', key: exclKey(best.x), sets: String(best.x['セットの内容'] || '') }); } } });
   return { flags, excl }; }
 function exclHTML(n){ if(!isCoach()) return ''; const F = flagScan(n); const CL = corrListFor(n); if(!F.flags.length && !F.excl.length && !CL.length) return '';
   const li = (f, btn) => '<li class="row"><span class="rmain"><strong>' + esc(f.nm) + '</strong><span class="d">' + md(f.k) + '　推定1RM ' + kg(f.v) + ' kg' + (f.med ? '（他の日は ' + kg(f.med) + ' kg 前後）' : '') + (f.sets ? '<br>' + esc(f.sets) : '') + '</span></span>' + btn + '</li>';
   const flagLi = f => { const m = String(f.sets || '').match(/([\d.]+)kg×(\d+)/); const cnt = String(f.sets || '').split(',').filter(s => s.trim()).length || 1;
-    return '<li class="row" style="display:block"><div style="display:flex;gap:8px;align-items:flex-start"><span class="rmain" style="flex:1"><strong>' + esc(f.nm) + '</strong><span class="d">' + md(f.k) + '　推定1RM ' + kg(f.v) + ' kg' + (f.med ? '（他の日は ' + kg(f.med) + ' kg 前後）' : '') + (f.sets ? '<br>' + esc(f.sets) : '') + '</span></span><span style="display:grid;gap:6px"><button type="button" class="ghost sm" data-fix="' + esc(f.key) + '">修正する</button><button type="button" class="ghost sm" data-excl="' + esc(f.key) + '">集計から外す</button></span></div>' +
+    return '<li class="row" style="display:block"><div style="display:flex;gap:8px;align-items:flex-start"><span class="rmain" style="flex:1"><strong>' + esc(f.nm) + '</strong><span class="d">' + md(f.k) + '　推定1RM ' + kg(f.v) + ' kg' + (f.why ? '（' + esc(f.why) + '）' : f.med ? '（他の日は ' + kg(f.med) + ' kg 前後）' : '') + (f.sets ? '<br>' + esc(f.sets) : '') + '</span></span><span style="display:grid;gap:6px"><button type="button" class="ghost sm" data-fix="' + esc(f.key) + '">修正する</button><button type="button" class="ghost sm" data-excl="' + esc(f.key) + '">集計から外す</button></span></div>' +
     '<div data-fixform="' + esc(f.key) + '" hidden style="margin-top:8px"><div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px"><label class="f" style="margin:0">重さ kg<input type="number" class="txt" data-fw value="' + (m ? m[1] : '') + '"></label><label class="f" style="margin:0">回数<input type="number" class="txt" data-fr value="' + (m ? m[2] : '') + '"></label><label class="f" style="margin:0">セット数<input type="number" class="txt" data-fs value="' + cnt + '"></label></div><div class="stack two" style="margin-top:6px"><button type="button" class="cta sm" data-fixsave="' + esc(f.key) + '">この内容で修正</button><button type="button" class="ghost sm" data-fixcancel>やめる</button></div></div></li>'; };
   const doneN = CL.length + F.excl.length;
   const doneHTML = !doneN ? '' : '<details class="more"><summary>修正・集計から外した記録（' + doneN + '件）</summary><div class="inner">' +
@@ -2169,7 +2218,7 @@ function exclHTML(n){ if(!isCoach()) return ''; const F = flagScan(n); const CL 
     (F.excl.length ? '<h3 style="margin:12px 0 4px">集計から外している記録</h3><ul class="rows">' + F.excl.map(f => li(f, '<button type="button" class="ghost sm" data-unexcl="' + esc(f.key) + '">戻す</button>')).join('') + '</ul>' : '') + '</div></details>';
   if(!F.flags.length) return doneHTML;
   return '<section class="exclbox"><h2>おかしい記録の点検</h2>' +
-    '<p class="sub" style="margin-top:0">他の日と比べて飛び抜けた推定1RMです。入力間違いの可能性があります。</p><ul class="rows">' + F.flags.map(flagLi).join('') + '</ul>' + doneHTML + '</section>'; }
+    '<p class="sub" style="margin-top:0">他の日と比べて飛び抜けた推定1RMや、直近4週より大きく高い最高です。入力間違いの可能性があります。</p><ul class="rows">' + F.flags.map(flagLi).join('') + '</ul>' + doneHTML + '</section>'; }
 const _athleteExcl = VIEWS.athlete; VIEWS.athlete = cur => { const v = _athleteExcl(cur); if(isCoach()){ v.html = exclHTML(cur.id) + v.html; const a0 = v.after || (() => {}); v.after = () => { a0(); document.querySelectorAll('[data-excl]').forEach(b => b.addEventListener('click', () => setExclusion(cur.id, b.getAttribute('data-excl'), false))); document.querySelectorAll('[data-unexcl]').forEach(b => b.addEventListener('click', () => setExclusion(cur.id, b.getAttribute('data-unexcl'), true))); document.querySelectorAll('[data-uncorr]').forEach(b => b.addEventListener('click', () => setCorrection(cur.id, b.getAttribute('data-uncorr'), null))); document.querySelectorAll('[data-fix]').forEach(b => b.addEventListener('click', () => { const f = document.querySelector('[data-fixform="' + CSS.escape(b.getAttribute('data-fix')) + '"]'); if(f) f.hidden = !f.hidden; })); document.querySelectorAll('[data-fixcancel]').forEach(b => b.addEventListener('click', () => { const f = b.closest('[data-fixform]'); if(f) f.hidden = true; })); document.querySelectorAll('[data-fixsave]').forEach(b => b.addEventListener('click', () => { const f = b.closest('[data-fixform]'); const w = Number(f.querySelector('[data-fw]').value) || 0, r = Number(f.querySelector('[data-fr]').value) || 0, s = Math.max(1, Number(f.querySelector('[data-fs]').value) || 1); if(!(w > 0) || !(r > 0)){ say('重さと回数を入れてください'); return; } const sets = Array.from({ length: s }, () => w + 'kg×' + r).join(', '); const e1 = e1rm(w, r); setCorrection(cur.id, b.getAttribute('data-fixsave'), { sets, vol: r1(w * r * s), e1rm: e1 == null ? '' : e1 }); })); }; } return v; };
 (function(){ const st = document.createElement('style'); st.textContent = '.exclbox{margin:6px 0 4px;border:2px solid #e5484d;border-radius:14px;padding:12px 14px}.exclbox>h2{margin:0 0 4px}'; document.head.appendChild(st); })();
 (function(){ const st = document.createElement('style'); st.textContent = '.recbox{margin:6px 0 4px}.recbox>h2{margin:6px 0 2px}.recday{margin:16px 0 2px;font-size:1.02rem}'; document.head.appendChild(st); })();
@@ -2916,6 +2965,10 @@ joinPing();
 
 /* 更新のお知らせ：新しい版になったら最初の画面に説明を出す。更新のたびに APP_NEWS の先頭へ1件足す */
 const APP_NEWS = [
+   { v:'20261205a', date:'12月5日', items:[     '体重を入れるとき、前回から5kg以上変わっていたら「合っていますか？」と確認するようになりました（打ち間違いで推定1RMが狂うのを防ぎます）',
+     'コーチの分析表で、推定1RMの出どころ（その値を出したセットと、当時の体重）が出るようになりました',
+     '「おかしい記録の点検」に、最高が直近4週より15kg以上高い記録も出るようになりました',
+     '自重種目で10回を超えたときは、分析表に「10回超え・次は加重を」と出ます'   ] },
    { v:'20261204e', date:'12月4日', items:[     '選手のホームにあった大きな「動画（YouTube）を見る・登録する」ボタンをなくしました。動画は種目の詳しい画面から、今まで通り見られます'   ] },
    { v:'20261204d', date:'12月4日', items:[     'ホームの「今週の記録」のバーの表示が崩れて、赤い帯がはみ出すことがあったのを直しました'   ] },
    { v:'20261204c', date:'12月4日', items:[     '「今日」の画面で、できた種目は1行に畳まれるようにしました。押すと開いて、直したり戻したりできます',     '練習の途中では「つづきから」ボタンが出て、次の種目へすぐ移れます',     '上の手順の表示を1行に収めました'   ] },

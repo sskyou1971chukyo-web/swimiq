@@ -70,17 +70,17 @@ table.kv td{padding:4px 0;white-space:pre-wrap}
 #toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:#10151B;color:#fff;border-radius:999px;padding:9px 18px;font-size:.88rem;opacity:0;pointer-events:none;transition:opacity .25s;z-index:50;max-width:92vw;text-align:center}
 #toast.on{opacity:.94}
 .meethead{width:100%;display:flex;align-items:center;gap:8px;background:#fff;border:1px solid #D9E0E8;border-radius:10px;padding:10px 12px;margin:10px 0 0;text-align:left;cursor:pointer;color:#10151B;font:inherit}
-.meethead .mname{font-weight:800;font-size:1rem;word-break:keep-all}
-.meethead .mmeta{color:#5D6874;font-size:.76rem;white-space:nowrap}
-.meethead .mbest{margin-left:auto;font-size:1.3rem;font-weight:800;white-space:nowrap}
-.meethead .mchev{color:#5D6874;font-size:.8rem;flex:none}
+.meethead .mname{flex:1 1 auto;min-width:0;font-weight:800;font-size:1rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.meethead .mmeta{flex:none;color:#5D6874;font-size:.76rem;white-space:nowrap}
+.meethead .mchev{flex:none;color:#5D6874;font-size:.8rem}
 .meetbody{background:#F7FAFC;border:1px solid #D9E0E8;border-top:none;border-radius:0 0 10px 10px;padding:0 10px}
 .prow{display:flex;align-items:center;gap:10px;background:#fff;border:1px solid #D9E0E8;border-radius:10px;padding:8px 10px;margin:6px 0}
 .prow.cur{border-left:5px solid #C8102E}
 .prow .pmd{font-size:1.25rem;font-weight:800;line-height:1.1;white-space:nowrap}
 .prow .pyr{font-size:.68rem;color:#5D6874}
-.prow .pmid{word-break:keep-all}
-.prow .ptime{margin-left:auto;font-size:1.4rem;font-weight:800;white-space:nowrap}
+.prow>div:first-child{flex:none}
+.prow .pmid{flex:1 1 auto;min-width:0}
+.prow .ptime{flex:none;margin-left:auto;font-size:1.4rem;font-weight:800;white-space:nowrap}
 .compdetail{background:#F2F6FA;border:1px solid #D9E0E8;border-radius:10px;padding:8px 10px;margin-top:8px}
 .btstroke{font-weight:800;font-size:.98rem;color:#8F0B21;border-left:5px solid #C8102E;padding-left:8px;margin:12px 0 2px}
 .btrow{display:grid;grid-template-columns:64px 46px minmax(0,1fr) 84px 16px;column-gap:7px;align-items:baseline;padding:3px 0 3px 13px}
@@ -90,6 +90,7 @@ table.kv td{padding:4px 0;white-space:pre-wrap}
 .btpts{grid-column:4;font-size:.82rem;font-weight:700;color:#5D6874;white-space:nowrap;font-variant-numeric:tabular-nums}
 .btrow.tap{cursor:pointer}
 .btchev{grid-column:5;color:#5D6874;font-weight:800;font-size:1.05rem;line-height:1;text-align:center}
+@media (max-width:420px){.btrow{grid-template-columns:52px 40px minmax(0,1fr) 74px 14px;column-gap:6px;padding-left:8px}.bttime{font-size:1.32rem}}
 .entry.flash{animation:btflash 1.8s ease-out}
 @keyframes btflash{0%{background:#FBD9DE}100%{background:transparent}}
 details.sec{padding:0}
@@ -332,7 +333,7 @@ function listHTML(){ var list = filteredAthletes(); var hiddenN = db.athletes.le
   h += list.map(function(a){ var badges = healthBadge(a) + moodBadge(a); return '<button type="button" class="rowbtn" data-open="' + esc(a.id) + '"><span class="thb" data-photo="' + esc(a.id) + '">' + photoHTML(a) + '</span><span class="rmain"><strong>' + esc(a.name) + '</strong><span class="d">' + gradeLabel(a) + (a.event ? '・' + esc(a.event) : '') + '</span>' + (badges ? '<span class="d">' + badges + '</span>' : '') + '</span></button>'; }).join('');
   if(hiddenN) h += '<button type="button" class="ghost" id="bHidden">隠した選手（' + hiddenN + '名）を見る・戻す</button>';
   h += '<button type="button" class="ghost" id="bSettings">設定（合言葉・データの出し入れ）</button>'
-  + '<p class="sub">カルテの内容は、この端末の中だけに保存されます。アプリの版：2026-12-03（写真タップ・ベストタイム・削除の確認・TD対応・名指し選手追加・予選決勝ベスト・WAポイント・ベストから試合へジャンプ・世界トップ比較・見やすさ改善・ベスト整列・更新ボタン）</p>';
+  + '<p class="sub">カルテの内容は、この端末の中だけに保存されます。アプリの版：2026-12-03（写真タップ・ベストタイム・削除の確認・TD対応・名指し選手追加・予選決勝ベスト・WAポイント・ベストから試合へジャンプ・世界トップ比較・見やすさ改善・ベスト整列・更新ボタン・記録はみ出し修正）</p>';
   return h; }
 function selListHTML(){ var list = filteredAthletes(); var n = Object.keys(selSet).length;
   var h = '<div class="bar"><button type="button" class="ghost sm" id="bSelCancel">← やめる</button></div><h1>選手を選ぶ</h1>'
@@ -421,13 +422,13 @@ function refCompareHTML(a, c){ var r = refRaceFor(a, c); if(!r) return '';
   var grid = Object.keys(am).map(Number).filter(function(d){ return rm[d] != null; }).sort(function(x, y){ return x - y; });
   if(!grid.length) return '';
   var dist = sd.dist;
-  var thS = 'text-align:left;color:#5D6874;font-weight:700;padding:4px 6px 4px 0;white-space:nowrap';
-  var tdS = 'text-align:right;padding:4px 6px';
-  var tdL = 'text-align:right;padding:4px 0 4px 6px';
-  var head = '<tr><th style="' + thS + '">区間</th><th style="text-align:right;color:#5D6874;padding:4px 6px">本人</th><th style="text-align:right;color:#5D6874;padding:4px 6px">世界トップ</th><th style="text-align:right;color:#5D6874;padding:4px 0 4px 6px">差</th></tr>';
+  var thS = 'text-align:left;color:#5D6874;font-weight:700;padding:4px 4px 4px 0;white-space:nowrap';
+  var tdS = 'text-align:right;padding:4px 4px';
+  var tdL = 'text-align:right;padding:4px 0 4px 4px';
+  var head = '<tr><th style="' + thS + '">区間</th><th style="text-align:right;color:#5D6874;padding:4px 4px">本人</th><th style="text-align:right;color:#5D6874;padding:4px 4px">世界トップ</th><th style="text-align:right;color:#5D6874;padding:4px 0 4px 4px">差</th></tr>';
   var h = '<div class="refcmp"><div class="sub" style="color:#10151B;margin-top:10px"><strong>世界トップと比較</strong></div>';
   h += '<div class="sub" style="color:#10151B">' + esc(r.refName) + '（' + esc(r.refNat) + '）　' + esc(r.meet) + '　' + esc(r.date) + '　決勝 ' + esc(r.time) + '</div>';
-  h += '<div class="sub" style="color:#10151B;margin-top:4px">累計タイム</div><table style="width:100%;border-collapse:collapse;font-size:.92rem">' + head
+  h += '<div class="sub" style="color:#10151B;margin-top:4px">累計タイム</div><table style="width:100%;border-collapse:collapse;font-size:.88rem">' + head
     + grid.map(function(d){ return '<tr><th style="' + thS + '">' + d + 'm' + (d === dist ? '（ゴール）' : '') + '</th><td style="' + tdS + '">' + csToTime(am[d]) + '</td><td style="' + tdS + '">' + csToTime(rm[d]) + '</td><td style="' + tdL + '">' + fmtDiffCs(am[d] - rm[d]) + '</td></tr>'; }).join('') + '</table>';
   var prev = 0, maxSeg = null;
   var segRows = grid.map(function(d){ var aSeg = am[d] - (prev ? am[prev] : 0), rSeg = rm[d] - (prev ? rm[prev] : 0), diff = aSeg - rSeg;
@@ -435,7 +436,7 @@ function refCompareHTML(a, c){ var r = refRaceFor(a, c); if(!r) return '';
     if(!maxSeg || diff > maxSeg.diff) maxSeg = { label: label, diff: diff };
     prev = d;
     return '<tr><th style="' + thS + '">' + label + '</th><td style="' + tdS + '">' + csToTime(aSeg) + '</td><td style="' + tdS + '">' + csToTime(rSeg) + '</td><td style="' + tdL + '">' + fmtDiffCs(diff) + '</td></tr>'; }).join('');
-  h += '<div class="sub" style="color:#10151B;margin-top:4px">区間タイム</div><table style="width:100%;border-collapse:collapse;font-size:.92rem">' + head + segRows + '</table>';
+  h += '<div class="sub" style="color:#10151B;margin-top:4px">区間タイム</div><table style="width:100%;border-collapse:collapse;font-size:.88rem">' + head + segRows + '</table>';
   var aRt = (c.rt != null && c.rt !== '') ? parseFloat(c.rt) : null;
   var rRt = (r.rt != null && r.rt !== '') ? Number(r.rt) : null;
   if(aRt != null && !isNaN(aRt) && rRt != null && !isNaN(rRt)){ var rd = aRt - rRt; var rs = (rd > 0 ? '+' : (rd < 0 ? '−' : '±')) + Math.abs(rd).toFixed(2);
@@ -583,7 +584,7 @@ function meetGroups(a){ var map = {};
   return groups; }
 function meetGroupHTML(a, g){ var key = a.id + '|' + g.name; var open = !!meetOpen[key];
   var dates = g.from ? esc(String(g.from).slice(0, 4)) + ' ' + esc(md(g.from)) + (g.to && g.to !== g.from ? '〜' + esc(md(g.to)) : '') : '';
-  var h = '<button type="button" class="meethead" data-meetgroup="' + esc(key) + '"><span class="mname">' + esc(shortMeet(g.name) || '（大会名なし）') + '</span><span class="mmeta">' + dates + (dates ? ' ・ ' : '') + g.comps.length + '種目</span>' + (g.best ? '<span class="mbest">' + esc(g.best.str) + '</span>' : '') + '<span class="mchev">' + (open ? '▾' : '▸') + '</span></button>';
+  var h = '<button type="button" class="meethead" data-meetgroup="' + esc(key) + '"><span class="mname">' + esc(shortMeet(g.name) || '（大会名なし）') + '</span><span class="mmeta">' + dates + (dates ? ' ・ ' : '') + g.comps.length + '種目</span>' + '<span class="mchev">' + (open ? '▾' : '▸') + '</span></button>';
   h += '<div class="meetbody"' + (open ? '' : ' style="display:none"') + '>' + g.comps.map(function(c){ return compEntryHTML(a, c); }).join('') + '</div>';
   return h; }
 function compEntryHTML(a, c){ var open = !!compOpen[c.id];

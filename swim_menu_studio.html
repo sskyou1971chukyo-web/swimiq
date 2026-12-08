@@ -245,6 +245,9 @@ h3{font-size:16px;margin:10px 0 6px;color:var(--navy)}
 .grow .gd{width:100%;text-align:right;padding-right:8px;font-weight:700;color:var(--blue);border-right:5px solid transparent}
 .grow.title .gt{color:var(--red);font-weight:700}
 .grow.title .gd{color:var(--red)}
+.grow.title .gd[data-tedit]{cursor:pointer}
+.grow.title .gd[data-tedit]:hover{background:#ffe3e3}
+.grow.title .gd.ovr{text-decoration:underline;text-underline-offset:3px}
 .grow.rest .gd{color:#8a97a6;font-weight:400}
 .grow.cur{background:#fff3c4}
 .editor textarea{flex:1;border:none;resize:none;padding:10px 12px;font-size:var(--edfont);line-height:var(--edlh);white-space:pre;overflow:auto;font-family:"Consolas","Menlo","Hiragino Sans","Noto Sans JP","Yu Gothic",Meiryo,monospace;background:#fff;tab-size:2}
@@ -2636,6 +2639,7 @@ body.desk .dLong{display:none}
       <p>1列目が基本メニューです。アレンジの列を追加すると基本メニューがコピーされるので、チームや種目に合わせて書きかえます。最大6種類まで作れます。行の並びをそろえておくと、横に並べて見比べやすくなります。「時間で比較」を押すと、同じ時刻に各チームが何をしているかを表で確認できます。</p>
       <h3>見出しとメモ</h3>
       <p>W-up、KICK、PULL、MAIN のように、行の先頭から数字以外で書いた短い行は見出しになり、開始時刻が出ます。</p>
+      <p>見出しの左に出る赤い時刻をクリックすると、その区切りの開始時刻を任意の時刻に変えられます（例：17:20 を 17:30 に）。この区切り以降の時刻も合わせてずれ、終了時刻も変わります。指定した見出しには下線が付き、行の先頭に「17:30 」と時刻が付いて保存されます。自分で打っても同じです。時刻を空欄にして戻すと、自動計算に戻ります。</p>
       <p>行の先頭を空白にするか ※ を付けると、メモの行になります。</p>
       <p>記号の帯の「太文字」ボタンを押すと、カーソルのある行が太文字になります（行の先頭に【太】が付きます）。もう一度押すともとに戻ります。メモの列では、短い行でも自動では太文字にならず、太文字ボタンで付けた行だけが太文字で印刷されます。</p>
       <h3>種目と強度</h3>
@@ -3249,6 +3253,14 @@ function parseClock(v){
   return h + ':' + pad2(mi);
 }
 function fmtClock(v){ return parseClock(v) || '6:00'; }
+/* 見出し行の先頭に付けた時刻（例：「17:30 W-up」）。その区切りの開始時刻を任意の時刻にする指定 */
+function titleClockPrefix(tr){
+  const m = /^(\d{1,2}:\d{1,2}|\d{1,2}時\d{1,2}分?)[\s　]+(.+)$/.exec(String(tr || ''));
+  if(!m) return null;
+  const c = parseClock(m[1]);
+  if(!c) return null;
+  return {clock:c, rest:m[2].trim()};
+}
 function durText(s){ s = Math.round(s); const h = Math.floor(s/3600), m = Math.floor((s%3600)/60), x = s%60;
   if(h) return h + '時間' + pad2(m) + '分'; if(m) return m + '分' + (x ? pad2(x) + '秒' : ''); return x + '秒'; }
 function circleText(sec){ if(sec == null) return ''; const m = Math.floor(sec/60), s = Math.round(sec%60);
@@ -3699,8 +3711,15 @@ function analyzeText(text, team, startHm, panelStroke){
       out.push(info); return;
     }
     if(!indent && tr.length <= 30){
+      const tcp = titleClockPrefix(tr);
+      const ttr = tcp ? tcp.rest : tr;
+      if(tcp && ttr){
+        info.timeOverride = tcp.clock;
+        elapsed = hmToSec(tcp.clock) - start;
+        info.start = start + elapsed;
+      }
       info.type = 'title'; info.secDist = 0; lastTitle = i; lastSet = null; sectionHasTitle = true; firstInSection = true;
-      ctx = {cat:detectCat(tr), stroke:detectStroke(tr), tag:detectTag(tr), title:tr, gear:detectGear(tr)};
+      ctx = {cat:detectCat(ttr), stroke:detectStroke(ttr), tag:detectTag(ttr), title:ttr, gear:detectGear(ttr)};
       out.push(info); return;
     }
     info.type = 'memo'; out.push(info);
@@ -4083,7 +4102,8 @@ function buildMenuAdvice(tot, team, lineInfo){
   const L = [];
   let head;
   if(lineInfo && lineInfo.type === 'title'){
-    head = (lineInfo.i+1) + '行目　見出し「' + normalize(lineInfo.raw).trim() + '」　この区切りの合計 ' + fmtNum(lineInfo.secDist) + 'm　開始 ' + secToHm(lineInfo.start);
+    const rawT = normalize(lineInfo.raw).trim().replace(/^\s*【太】/, ''); const tcpH = titleClockPrefix(rawT);
+    head = (lineInfo.i+1) + '行目　見出し「' + (tcpH ? tcpH.rest : rawT) + '」　この区切りの合計 ' + fmtNum(lineInfo.secDist) + 'm　開始 ' + secToHm(lineInfo.start);
   } else {
     head = team + '　合計 ' + fmtNum(tot.dist) + 'm　所要 ' + durText(tot.elapsed);
   }
@@ -4302,6 +4322,7 @@ function renderPanels(){
     csel.addEventListener('change', () => { if(csel.value === '__add__'){ csel.value = p.cls || ''; curPanel = i; openOpt('cls', i); return; } p.cls = csel.value; commitMenu(); });
     el.querySelector('[data-pool]').addEventListener('click', () => { p.pool = panelPool(p) === '長水路' ? '短水路' : '長水路'; commitMenu(); renderPanels(); toast(panelLabel(p) + '：' + p.pool + 'にしました'); });
     el.querySelector('[data-start]').addEventListener('change', ev => { const c = parseClock(ev.target.value); if(!c){ toast('開始時刻は 6:00 や 1830 のように、24時間で入れてください'); ev.target.value = fmtClock(panelStart(M, p)); return; } p.start = c; commitMenu(); renderPanels(); renderAdvice(true); toast(panelLabel(p) + '：' + c + '開始にしました'); });
+    el.querySelector('.gin').addEventListener('click', ev => { const sp = ev.target.closest('[data-tedit]'); if(!sp) return; editTitleTime(i, parseInt(sp.dataset.tedit, 10)); });
     el.querySelector('[data-persons]').addEventListener('click', () => { curPanel = i; openPersons(i); });
     el.querySelectorAll('[data-opt]').forEach(b => b.addEventListener('click', () => { curPanel = i; openOpt(b.dataset.opt, i); }));
     el.querySelector('[data-ptog]').addEventListener('click', () => { p.print = p.print === false ? true : false; commitMenu(); renderPanels(); updatePrintCount(); toast(panelLabel(p) + '：' + (p.print === false ? '印刷しない' : '印刷する') + 'にしました'); });
@@ -4380,14 +4401,47 @@ function panelEl(i){ return $('panels').children[i]; }
 function panelTA(i){ const el = panelEl(i); return el ? el.querySelector('textarea') : null; }
 function fitTAEl(ta){ if(!ta || !ta.scrollHeight) return; ta.style.height = 'auto'; ta.style.height = Math.max(ta.scrollHeight + 2, 124) + 'px'; }
 function fitPanelTA(i){ fitTAEl(panelTA(i)); }
+/* 赤い時刻（見出しの開始時刻）をクリックして、その区切りの開始時刻を任意の時刻にする。
+   指定は見出し行の先頭に「17:30 」と付けて保存する（空欄に戻すと自動計算に戻る） */
+function editTitleTime(pi, li){
+  const p = M.panels[pi]; if(!p) return;
+  const tot = panelTots[pi];
+  const info = tot && tot.lines.find(l => l.i === li);
+  if(!info || info.type !== 'title') return;
+  const lines = String(p.text || '').split('\n');
+  if(lines[li] == null) return;
+  let rawTrim = lines[li].trim();
+  let boldPrefix = '';
+  if(rawTrim.startsWith('【太】')){ boldPrefix = '【太】'; rawTrim = rawTrim.slice(3).trim(); }
+  const tcp = titleClockPrefix(rawTrim);
+  const rest = tcp ? tcp.rest : rawTrim;
+  const ans = prompt('「' + rest + '」の開始時刻を入れてください（例：17:30）。\nこの区切り以降の時刻も、それに合わせてずれます。\n空欄にすると、自動計算に戻します。', info.timeOverride || secToHm(info.start));
+  if(ans === null) return;
+  if(!String(ans).trim()){
+    if(!tcp) return;
+    lines[li] = boldPrefix + rest;
+    p.text = lines.join('\n');
+    const ta0 = panelTA(pi); if(ta0) ta0.value = p.text;
+    commitMenu(); updatePanel(pi); renderAdvice(true);
+    toast('「' + rest + '」の開始時刻を自動計算に戻しました');
+    return;
+  }
+  const c = parseClock(ans);
+  if(!c){ toast('時刻は 17:30 や 1730 のように、24時間で入れてください'); return; }
+  lines[li] = boldPrefix + c + ' ' + rest;
+  p.text = lines.join('\n');
+  const ta = panelTA(pi); if(ta) ta.value = p.text;
+  commitMenu(); updatePanel(pi); renderAdvice(true);
+  toast('「' + rest + '」を ' + c + ' 開始にしました');
+}
 function updatePanel(i){
   const p = M.panels[i], el = panelEl(i); if(!el) return;
   fitPanelTA(i);
   const tot = analyzeText(p.text, p.team, panelStart(M, p), strokeKeyOf(p.stroke));
   panelTots[i] = tot;
   const rows = tot.lines.map(l => {
-    let d = '', cls = 'grow', bc = '';
-    if(l.type === 'title'){ cls += ' title'; d = secToHm(l.start); }
+    let d = '', cls = 'grow', bc = '', extra = '';
+    if(l.type === 'title'){ cls += ' title'; d = secToHm(l.start); extra = ' data-tedit="' + l.i + '" title="クリックでこの区切りの開始時刻を変更' + (l.timeOverride ? '（指定済み：' + l.timeOverride + '）' : '') + '"' + (l.timeOverride ? ' class="gd ovr"' : ' class="gd"'); }
     else if(l.type === 'set'){ d = fmtNum(l.dist); bc = ZMAP[l.zone].color; }
     else if(l.type === 'rest'){ cls += ' rest'; d = secToHm(l.start); }
     if(l.i === curLine && i === curPanel) cls += ' cur';
@@ -4395,6 +4449,7 @@ function updatePanel(i){
     if(l.grp){
       if(l.grpPos === 'last'){ const gl = tot.lines.slice(l.grp.first, l.grp.last + 1); const gd = gl.reduce((a, x) => a + (x.dist || 0), 0);
         lab = ' title="まとめて ' + l.grp.n + 'セット　合計 ' + fmtNum(gd) + 'm" aria-label="' + d + 'm、まとめて' + l.grp.n + 'セット、合計' + fmtNum(gd) + 'm"'; } }
+    if(extra) return '<div class="' + cls + '"' + lab + '><span' + extra + (bc ? ' style="border-right-color:' + bc + '"' : '') + '>' + d + '</span></div>';
     return '<div class="' + cls + '"' + lab + '><span class="gd"' + (bc ? ' style="border-right-color:' + bc + '"' : '') + '>' + d + '</span></div>';
   }).join('');
   const dispRows = p.memo ? tot.lines.map(() => '<div class="grow"><span class="gd"></span></div>').join('') : rows;
@@ -4943,6 +4998,7 @@ function displayLine(l){
   else if(l.type === 'set') s = l.expr + (l.comment ? '　' + l.comment : '') + (l._hashSpec ? '　#' + l._hashSpec : '');
   else s = l.raw.replace(/\s+$/, '').replace(/^\s+/, '');
   s = s.replace(/^\s*【太】/, '');
+  if(l.type === 'title' && l.timeOverride){ const tcp2 = titleClockPrefix(s); if(tcp2) s = tcp2.rest; }
   s = s.replace(/\s*[#＃]\s*(EZ|A1|A2|AT|VO2|LT|LP|SP|EN1|EN2|EN3|SP1|SP2|SP3)\s*$/i, '');
   return s.replace(/(\d)["“〃″]/g, '$1”');
 }

@@ -2957,6 +2957,7 @@ joinPing();
 
 /* 更新のお知らせ：新しい版になったら最初の画面に説明を出す。更新のたびに APP_NEWS の先頭へ1件足す */
 const APP_NEWS = [
+   { v:'20261208b', date:'12月8日', items:[ '種目の詳しい画面から、その種目そのものを消せるようにしました（コーチだけ）。消すときは必ず「この種目を消しますか？」と確認が出ます。消しても記録は残り、設定から元に戻せます' ] },
    { v:'20261208a', date:'12月8日', items:[ 'ワンアーム・ダンベルロウ（カード075）のイラストを元に戻しました', 'イラストの登録を消すときは、消す前に「この種目のイラストの登録を消しますか？」と確認するようになりました' ] },
    { v:'20261205a', date:'12月5日', items:[     '体重を入れるとき、前回から5kg以上変わっていたら「合っていますか？」と確認するようになりました（打ち間違いで推定1RMが狂うのを防ぎます）',
      'コーチの分析表で、推定1RMの出どころ（その値を出したセットと、当時の体重）が出るようになりました',
@@ -4321,6 +4322,39 @@ VIEWS.nocard = ()=>{ const L = noCardList(); const byCat = {}; L.forEach(e=>{ (b
 const _setNc = VIEWS.settings; VIEWS.settings = (p)=>{ const v = _setNc(p); if(!isCoach()) return v;
   v.html += '<h2>カードの登録状況（コーチだけ）</h2><button type="button" class="ghost" data-go="nocard">カード未登録の種目（'+noCardList().length+'）</button>';
   return v; };
+
+/* ============ 種目そのものを消す（2026-12-08） ============
+   種目の詳しい画面（コーチだけ）に「この種目を消す」を置く。押すと必ず
+   「この種目を消しますか？」と聞き、消すと選んだときだけ消す。黙って消えることはない。
+   組み込みの種目は、一覧・メニュー作り・提案から消えるだけで、種目データと記録は残す
+   （過去の記録や届いたメニューが壊れない）。消した印は種目説明と同じ共有の仕組み
+   （種類「種目削除」）で他のコーチ端末へも行き渡り、設定の「消した種目」から元に戻せる。
+   自分で登録した種目（ux_）は、登録そのものを消す（登録画面の削除と同じやり方）。 */
+function extractDelEx(){ const rows = ((db.team || {}).rows) || []; const map = {}; rows.forEach(x=>{ if(String(x['種類'] || '') !== '種目削除') return; try{ const o = JSON.parse(String(x['セットの内容'] || '')); if(o && o.key) map[o.key] = !o.off; }catch(e){} }); db.delExMap = Object.assign({}, db.delExMap || {}, map); }
+async function postDelEx(exId, del){ if(!syncUrl()) return; try{ await fetch(syncUrl(), { method: 'POST', body: JSON.stringify({ name: '__exdel__', items: [{ uid: 'X|' + exId, kind: '種目削除', date: today(), sets: JSON.stringify(del ? { key: exId } : { key: exId, off: true }) }] }) }); }catch(e){} }
+function exGone(e){ if(!e) return false; if(db.delExMap === undefined){ if(db.team && (db.team.rows || []).length) extractDelEx(); else db.delExMap = {}; } return !!db.delExMap[e.id]; }
+function setDelEx(exId, del){ db.delExMap = db.delExMap || {}; db.delExMap[exId] = del; save(); postDelEx(exId, del); render(false); say(del ? '種目を消しました' : '元に戻しました'); }
+const _teamRowsXD = teamRows; teamRows = function(){ return _teamRowsXD().filter(x=>String(x['種類']) !== '種目削除'); };
+const _fetchAllXD = fetchAll; fetchAll = async function(manual){ await _fetchAllXD(manual); extractDelEx(); };
+const _exBaseXD = exBase; exBase = function(){ return _exBaseXD().filter(e=>!exGone(e)); };
+const _kcAppExForXD = kcAppExFor; kcAppExFor = function(no){ return _kcAppExForXD(no).filter(e=>!exGone(e)); };
+const _anaSuggestXD = anaSuggest; anaSuggest = function(part, n, k){ return _anaSuggestXD(part, n, k).filter(x=>!exGone(x.e)); };
+const _noCardXD = noCardList; noCardList = function(){ return _noCardXD().filter(e=>!exGone(e)); };
+const _detailXD = VIEWS.detail; VIEWS.detail = cur=>{ const v = _detailXD(cur); const e = EXMAP[cur.id]; if(!e || !isCoach()) return v;
+  if(exGone(e)) v.html = '<div class="note warn">この種目は消されています。一覧やメニュー作りには出ません（記録は残っています）。</div>' + v.html + '<h2>種目を元に戻す</h2><button type="button" class="ghost" data-exrestore="' + esc(e.id) + '">元に戻す</button>';
+  else v.html += '<h2>種目を消す（コーチだけ）</h2><p class="sub">一覧やメニュー作りから消えます。これまでの記録は残り、設定の「消した種目」から元に戻せます。</p><button type="button" class="ghost" data-exdel="' + esc(e.id) + '">この種目を消す</button>';
+  return v; };
+const _setXD = VIEWS.settings; VIEWS.settings = (p)=>{ const v = _setXD(p); if(!isCoach()) return v;
+  const L = EX.filter(e=>exGone(e));
+  v.html += '<h2>消した種目</h2>' + (L.length ? '<ul class="exl">' + L.map(e=>'<li><span class="rmain"><strong>' + esc(shortName(e)) + '</strong></span><button type="button" class="ghost sm" data-exrestore="' + esc(e.id) + '">元に戻す</button></li>').join('') + '</ul>' : '<p class="sub">消した種目はありません。</p>');
+  return v; };
+document.addEventListener('click', ev => { const bd = ev.target && ev.target.closest ? ev.target.closest('[data-exdel]') : null; const br = ev.target && ev.target.closest ? ev.target.closest('[data-exrestore]') : null;
+  if(bd){ const e = EXMAP[bd.dataset.exdel]; if(!e) return;
+    if(!confirm('この種目を消しますか？\n「' + shortName(e) + '」が一覧やメニュー作りから消えます。これまでの記録は残り、設定から元に戻せます。')) return;
+    if(e.user){ db.userEx = uexAll().filter(x=>x.id!==e.id); save(); uexApply(); say('「' + shortName(e) + '」を消しました'); go('ex'); }
+    else setDelEx(e.id, true);
+    return; }
+  if(br){ const e = EXMAP[br.dataset.exrestore]; if(!e) return; setDelEx(e.id, false); } });
 
 </script>
 <script>

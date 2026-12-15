@@ -3940,7 +3940,7 @@ function strokeName(v){ return v ? (SMAP[v] && v !== 'none' ? SMAP[v] : v) : '';
 function analyzeMenu(menu){
   return (menu.panels || []).map(p => Object.assign({team:p.team, pstroke:p.stroke || ''}, analyzeText(p.text, p.team, panelStart(menu, p), strokeKeyOf(p.stroke))));
 }
-function menuHasContent(menu){ return (menu.panels || []).some(p => (p.text || '').trim()) || !!((menu.attach || []).length); }
+function menuHasContent(menu){ return (menu.panels || []).some(p => (p.text || '').trim()) || !!((menu.attach || []).length) || !!(menu.dry && (menu.dry.items || []).length); }
 
 /* =====================================================================
    アドバイス知識ベース
@@ -5035,10 +5035,11 @@ function buildPrintPage(kind){
   } else if(kind === 'plan'){
     idx.forEach(i => pages.push({html:pageHeadHtml('予定と答え合わせ', M.panels[i].team, panelPool(M.panels[i]), panelStart(M, M.panels[i])) + planTableHtml(i, true) + '<p class="pvnote">予定タイムは基準ペースからの見込みです。練習後に実際のタイムと、選手が感じたきつさ（RPE：0〜10）を書き入れて比べてください。</p>', n:1}));
   } else {
+    const dryP = (typeof dryPrintHtml === 'function') ? dryPrintHtml() : '';
     const per = [1,2,3].includes(+S.settings.printPerSheet) ? +S.settings.printPerSheet : 2;
     if(idx.length === 1 && per > 1){
       // メニューが1つのときは、同じメニューを1枚に2つ・3つ並べる（切り取って配れるよう、それぞれに見出しを付ける）
-      const one = '<td>' + pageHeadHtml('', M.panels[idx[0]].team, panelPool(M.panels[idx[0]]), panelStart(M, M.panels[idx[0]])) + colHtml(tots[idx[0]], panelLabel(M.panels[idx[0]]), M.panels[idx[0]].memo) + '</td>';
+      const one = '<td>' + pageHeadHtml('', M.panels[idx[0]].team, panelPool(M.panels[idx[0]]), panelStart(M, M.panels[idx[0]])) + colHtml(tots[idx[0]], panelLabel(M.panels[idx[0]]), M.panels[idx[0]].memo) + dryP + '</td>';
       pages.push({html:'<table class="pp-colsT cut"><tr>' + Array(per).fill(one).join('') + '</tr></table>', n:per, copy:true});
     } else for(let k = 0; k < idx.length; k += per){
       const chunk = idx.slice(k, k + per);
@@ -5049,6 +5050,7 @@ function buildPrintPage(kind){
       const suni = cstarts.every(x => fmtClock(x) === fmtClock(cstarts[0]));
       pages.push({html:pageHeadHtml(sub, M.panels[chunk[0]].team, cuni ? cpools[0] : '', suni ? cstarts[0] : '') + '<table class="pp-colsT gap"><tr>' + chunk.map((i, k) => '<td>' + colHtml(tots[i], panelLabel(M.panels[i]), M.panels[i].memo, cuni ? '' : cpools[k], suni ? '' : cstarts[k]) + '</td>').join('') + '</tr></table>', n:chunk.length});
     }
+    if(dryP && pages.length && !pages[0].copy) pages[pages.length - 1].html += dryP;
   }
   const landscape = kind === 'plan' || kind === 'compare' || pages.some(p => p.n > 1);
   const W = landscape ? 1062 : 733, H = landscape ? 733 : 1062;
@@ -5134,6 +5136,7 @@ function menuPlainText(){
       else out.push((l.type === 'memo' ? '　' : '') + txt);
     });
   });
+  if(typeof dryPlainLines === 'function'){ const dl = dryPlainLines(); if(dl.length){ out.push(''); dl.forEach(x => out.push(x)); } }
   return out.join('\n');
 }
 function openLine(){
@@ -8723,6 +8726,7 @@ function backupLoad(file){
       (o.races || []).forEach(r => { if(!S.races.find(x => x.name === r.name && x.date === r.date)) S.races.push(r); });
       if(o.lt){ const L = ltStore(); ['steps', 'races', 'turns', 'cs', 'speed'].forEach(k => (o.lt[k] || []).forEach(x => { if(!L[k].some(y => y.id === x.id)) L[k].push(x); })); Object.keys(o.lt.profiles || {}).forEach(n => { if(!L.profiles[n]) L.profiles[n] = o.lt.profiles[n]; }); }
       if(o.setLib && o.setLib.cats) Object.keys(o.setLib.cats).forEach(k => (o.setLib.cats[k].items || []).forEach(x => setLibAdd(o.setLib.cats[k].name, x.t, x.last)));
+      if(typeof dryMerge === 'function') dryMerge(o.dryLib);
       (o.events || []).forEach(e => { if(!yEvents().find(x => x.id === e.id)) yEvents().push(e); });
       (o.athletes || []).forEach(x => { if(!athletes().find(y => y.name === x.name)) athletes().push(x); });
       Object.keys(o.activePlans || {}).forEach(t => { if(!S.activePlans[t]) S.activePlans[t] = o.activePlans[t]; });
@@ -11135,6 +11139,7 @@ document.addEventListener('DOMContentLoaded', init);
     if(o.activePlans) Object.keys(o.activePlans).forEach(function(t){ if(!S.activePlans) S.activePlans = {}; if(!S.activePlans[t]){ S.activePlans[t] = o.activePlans[t]; changed = true; } });
     if(o.swimTimes){ if(!S.swimTimes) S.swimTimes = {}; Object.keys(o.swimTimes).forEach(function(k){ if(!(k in S.swimTimes)){ S.swimTimes[k] = o.swimTimes[k]; changed = true; } }); }
     if(o.wsPlan){ if(!S.wsPlan) S.wsPlan = {}; Object.keys(o.wsPlan).forEach(function(k){ if(!(k in S.wsPlan)){ S.wsPlan[k] = o.wsPlan[k]; changed = true; } }); }
+    if(typeof dryMerge === 'function' && dryMerge(o.dryLib)) changed = true;
     Object.keys(o).forEach(function(k){ if(!(k in S) && ['menus','plans','settings','races','lt','setLib','events','athletes','activePlans','activePlanId','swimTimes','wsPlan','_savedAt','lastBackup'].indexOf(k) < 0){ S[k] = o[k]; changed = true; } });
     return {add: add, changed: changed};
   }
@@ -11396,6 +11401,275 @@ document.addEventListener('DOMContentLoaded', init);
   }
   document.addEventListener('DOMContentLoaded', function(){ try{ renderAttach(); }catch(e){} });
   window.renderAttach = renderAttach;
+})();
+</script>
+<script>
+/* ===== ドライランド（陸上トレーニング） =====
+   種目を登録しておき（S.dryLib）、その日のメニューに乗せる（M.dry）。
+   メニューに乗せるときは写しを入れるので、あとで登録を直しても過去のメニューは変わらない。 */
+(function(){
+  'use strict';
+  var CATS = ['ウォームアップ', '柔軟・ストレッチ', '体幹', '筋力', 'プライオメトリクス', 'チューブ', '有酸素', 'クールダウン', 'その他'];
+  var editId = null;
+
+  var st = document.createElement('style');
+  st.textContent = '#dryRow{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin:8px 0 2px}' +
+    '#dryRow .dryLabel{font-weight:700;font-size:13px;color:var(--muted)}' +
+    '#dryRow .drySum{font-size:13px;color:var(--muted)}' +
+    '.dryChip{display:inline-flex;align-items:center;gap:2px;background:#eef6ee;border:1px solid #b9d8b9;border-radius:999px;padding:3px 6px 3px 10px;font-size:13px}' +
+    '.dryChip .dryDel{border:none;background:none;cursor:pointer;color:#c0392b;font-size:15px;line-height:1;padding:2px 4px}' +
+    '#dryOv h3{margin:16px 0 6px;font-size:16px;border-bottom:1px solid var(--line);padding-bottom:4px}' +
+    '#dryOv .dryNote{font-size:13px;color:var(--muted);margin:4px 0}' +
+    '#dryDay .dRow,#dryLibList .lRow{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:6px 0;border-bottom:1px dashed var(--line)}' +
+    '#dryDay .dName{font-weight:700;min-width:8em}' +
+    '#dryDay input.dAmt{width:12em}#dryDay input.dMin{width:4em}#dryDay input.dMemo{flex:1;min-width:8em}' +
+    '#dryLibList .lCat{font-weight:700;margin:10px 0 2px;color:var(--muted);font-size:13px}' +
+    '#dryLibList .lRow label{flex:1;display:flex;gap:8px;align-items:center;cursor:pointer}' +
+    '#dryForm{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end}' +
+    '#dryForm input,#dryForm select{font:inherit}' +
+    '.pp-dry{margin-top:.6em;border-top:2px solid #000;padding-top:.3em}' +
+    '.pp-dry .dh{font-weight:700;display:flex;justify-content:space-between;gap:1em}' +
+    '.pp-dry .dr{display:flex;gap:.6em;padding:.1em 0}' +
+    '.pp-dry .dr .a{width:3.2em;text-align:right;flex:none}' +
+    '.pp-dry .dr .c{flex:1}';
+  document.head.appendChild(st);
+
+  function e(s){ return String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+  function gid(id){ return document.getElementById(id); }
+  function newId(){ return 'd' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
+  function lib(){ if(!Array.isArray(S.dryLib)) S.dryLib = []; return S.dryLib; }
+  function day(){
+    if(typeof M === 'undefined' || !M) return null;
+    if(!M.dry || typeof M.dry !== 'object') M.dry = {pos:'after', items:[]};
+    if(!Array.isArray(M.dry.items)) M.dry.items = [];
+    if(M.dry.pos !== 'before' && M.dry.pos !== 'after') M.dry.pos = 'after';
+    return M.dry;
+  }
+  function hasDry(){ return !!(typeof M !== 'undefined' && M && M.dry && (M.dry.items || []).length); }
+  function totalMin(){ return hasDry() ? M.dry.items.reduce(function(a, x){ return a + (+x.min > 0 ? +x.min : 0); }, 0) : 0; }
+  function itemText(x){ return x.name + (x.amount ? '　' + x.amount : '') + (x.memo ? '（' + x.memo + '）' : ''); }
+
+  /* 時刻：水泳の後なら一番遅く終わる列の終了から、前なら開始時刻までに終わるように */
+  function timeRange(){
+    var mins = totalMin(); if(!mins) return '';
+    try{
+      var startSec, endSec;
+      if(M.dry.pos === 'before'){
+        endSec = hmToSec(fmtClock(M.start));
+        startSec = endSec - mins * 60;
+      } else {
+        var tots = analyzeMenu(M), last = null;
+        tots.forEach(function(t, i){ var p = M.panels[i]; if((p.text || '').trim() && p.print !== false && !p.memo && isFinite(t.end)) last = last == null ? t.end : Math.max(last, t.end); });
+        if(last == null) return '';
+        startSec = last; endSec = last + mins * 60;
+      }
+      if(startSec < 0) return '';
+      return secToHm(startSec) + '〜' + secToHm(endSec);
+    }catch(err){ return ''; }
+  }
+  function headText(){
+    var r = timeRange(), m = totalMin();
+    return 'ドライランド（' + (M.dry.pos === 'before' ? '水泳の前' : '水泳の後') + '）' + (r ? '　' + r : '') + (m ? '　計' + m + '分' : '');
+  }
+
+  window.dryPrintHtml = function(){
+    if(!hasDry()) return '';
+    return '<div class="pp-dry"><div class="dh"><span>' + e(headText()) + '</span></div>' +
+      M.dry.items.map(function(x){ return '<div class="dr"><div class="a">' + (+x.min > 0 ? e(x.min) + '分' : '') + '</div><div class="c">' + e(itemText(x)) + '</div></div>'; }).join('') + '</div>';
+  };
+  window.dryPlainLines = function(){
+    if(!hasDry()) return [];
+    return ['■' + headText()].concat(M.dry.items.map(function(x){ return (+x.min > 0 ? x.min + '分　' : '') + itemText(x); }));
+  };
+  window.dryMerge = function(list){
+    if(!Array.isArray(list)) return false;
+    var ch = false, L = lib();
+    list.forEach(function(x){ if(x && x.id && !L.some(function(y){ return y.id === x.id; })){ L.push(x); ch = true; } });
+    return ch;
+  };
+
+  /* ---------- メニュー画面の帯 ---------- */
+  function buildRow(){
+    if(gid('dryRow')) return;
+    var after = gid('attRow') || gid('planStrip');
+    if(!after) return;
+    var row = document.createElement('div');
+    row.id = 'dryRow';
+    row.setAttribute('role', 'group');
+    row.setAttribute('aria-label', 'この日のドライランド');
+    row.innerHTML = '<span class="dryLabel">ドライランド</span><span id="dryChips"></span><span id="drySum" class="drySum" aria-live="polite"></span>' +
+      '<button type="button" class="btn small" id="dryOpen">＋ ドライランドを入れる・直す</button>';
+    after.parentNode.insertBefore(row, after.nextSibling);
+    gid('dryOpen').addEventListener('click', openDlg);
+    gid('dryChips').addEventListener('click', function(ev){
+      var b = ev.target.closest('[data-dry-del]'); if(!b) return;
+      var d = day(); d.items = d.items.filter(function(x){ return x.uid !== b.dataset.dryDel; });
+      commitMenu(); renderRow(); toast('ドライランドから外しました');
+    });
+  }
+  function renderRow(){
+    buildRow();
+    var box = gid('dryChips'); if(!box) return;
+    var items = hasDry() ? M.dry.items : [];
+    box.innerHTML = items.map(function(x){
+      return '<span class="dryChip">' + e(x.name) + (+x.min > 0 ? '　' + e(x.min) + '分' : '') +
+        '<button type="button" class="dryDel" data-dry-del="' + e(x.uid) + '" aria-label="' + e(x.name) + 'を外す">×</button></span>';
+    }).join('');
+    gid('drySum').textContent = items.length ? headText().replace(/^ドライランド/, '') : 'まだ入っていません';
+  }
+
+  /* ---------- 入れる・直す画面 ---------- */
+  function buildDlg(){
+    if(gid('dryOv')) return;
+    var ov = document.createElement('div');
+    ov.className = 'ov hidden'; ov.id = 'dryOv';
+    ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-modal', 'true'); ov.setAttribute('aria-labelledby', 'dryOvTitle');
+    ov.innerHTML = '<div class="dlg wide"><h2><span id="dryOvTitle">ドライランド</span> <button class="btn ghost small" id="dryClose" type="button">閉じる</button></h2>' +
+      '<h3>この日のドライランド</h3>' +
+      '<label class="fld">行う時間<select id="dryPos"><option value="after">水泳の後</option><option value="before">水泳の前</option></select></label>' +
+      '<p class="dryNote" id="dryTime" aria-live="polite"></p>' +
+      '<div id="dryDay"></div>' +
+      '<h3>登録した種目から選ぶ</h3>' +
+      '<p class="dryNote">入れたい種目に印を付けて、下の「選んだ種目を入れる」を押します。</p>' +
+      '<div id="dryLibList"></div>' +
+      '<div class="foot" style="justify-content:flex-start"><button class="btn primary" type="button" id="dryAdd">選んだ種目を入れる</button></div>' +
+      '<h3 id="dryFormH">新しく種目を登録する</h3>' +
+      '<div id="dryForm">' +
+        '<label class="fld">種目名<input type="text" id="dfName" placeholder="例：プランク"></label>' +
+        '<label class="fld">分類<select id="dfCat">' + CATS.map(function(c){ return '<option>' + c + '</option>'; }).join('') + '</select></label>' +
+        '<label class="fld">回数・セット<input type="text" id="dfAmt" placeholder="例：30秒×3セット"></label>' +
+        '<label class="fld">時間（分）<input type="number" id="dfMin" min="0" step="1" inputmode="numeric" style="width:6em" placeholder="5"></label>' +
+        '<label class="fld" style="flex:1;min-width:12em">メモ<input type="text" id="dfMemo" placeholder="例：腰が反らないように"></label>' +
+        '<button class="btn primary" type="button" id="dfSave">登録する</button>' +
+        '<button class="btn ghost hidden" type="button" id="dfCancel">直すのをやめる</button>' +
+      '</div></div>';
+    document.body.appendChild(ov);
+    gid('dryClose').addEventListener('click', function(){ closeOv('dryOv'); renderRow(); });
+    ov.addEventListener('click', function(ev){ if(ev.target === ov){ closeOv('dryOv'); renderRow(); } });
+    ov.addEventListener('keydown', function(ev){ if(ev.key === 'Escape'){ closeOv('dryOv'); renderRow(); } });
+    gid('dryPos').addEventListener('change', function(){ day().pos = this.value; commitMenu(); renderTime(); });
+    gid('dryAdd').addEventListener('click', addChecked);
+    gid('dfSave').addEventListener('click', saveForm);
+    gid('dfCancel').addEventListener('click', resetForm);
+    gid('dfName').addEventListener('keydown', function(ev){ if(ev.key === 'Enter' && !ev.isComposing){ ev.preventDefault(); saveForm(); } });
+
+    gid('dryDay').addEventListener('input', function(ev){
+      var r = ev.target.closest('[data-uid]'); if(!r) return;
+      var x = day().items.find(function(y){ return y.uid === r.dataset.uid; }); if(!x) return;
+      if(ev.target.classList.contains('dAmt')) x.amount = ev.target.value;
+      if(ev.target.classList.contains('dMin')) x.min = Math.max(0, parseInt(ev.target.value, 10) || 0);
+      if(ev.target.classList.contains('dMemo')) x.memo = ev.target.value;
+      commitMenu(); renderTime();
+    });
+    gid('dryDay').addEventListener('click', function(ev){
+      var b = ev.target.closest('button[data-act]'); if(!b) return;
+      var r = b.closest('[data-uid]'), d = day();
+      var i = d.items.findIndex(function(y){ return y.uid === r.dataset.uid; }); if(i < 0) return;
+      var act = b.dataset.act, name = d.items[i].name, focusSel = null;
+      if(act === 'up' && i > 0){ d.items.splice(i - 1, 0, d.items.splice(i, 1)[0]); focusSel = '[data-uid="' + r.dataset.uid + '"] [data-act="up"]'; toast(name + 'を上にしました'); }
+      else if(act === 'down' && i < d.items.length - 1){ d.items.splice(i + 1, 0, d.items.splice(i, 1)[0]); focusSel = '[data-uid="' + r.dataset.uid + '"] [data-act="down"]'; toast(name + 'を下にしました'); }
+      else if(act === 'del'){ d.items.splice(i, 1); toast(name + 'を外しました'); }
+      else return;
+      commitMenu(); renderDay();
+      var f = focusSel && gid('dryDay').querySelector(focusSel); if(f) f.focus();
+    });
+    gid('dryLibList').addEventListener('click', function(ev){
+      var b = ev.target.closest('button[data-lact]'); if(!b) return;
+      var x = lib().find(function(y){ return y.id === b.dataset.id; }); if(!x) return;
+      if(b.dataset.lact === 'edit'){
+        editId = x.id;
+        gid('dfName').value = x.name; gid('dfCat').value = x.cat || 'その他'; gid('dfAmt').value = x.amount || '';
+        gid('dfMin').value = x.min || ''; gid('dfMemo').value = x.memo || '';
+        gid('dfSave').textContent = '直した内容で登録する'; gid('dfCancel').classList.remove('hidden');
+        gid('dryFormH').textContent = '「' + x.name + '」を直す';
+        gid('dfName').focus();
+      } else if(b.dataset.lact === 'rm'){
+        if(!confirm('「' + x.name + '」の登録を消しますか。すでにメニューに入れたものは残ります。')) return;
+        S.dryLib = lib().filter(function(y){ return y.id !== x.id; });
+        scheduleSave(); renderLib(); toast('登録を消しました');
+      }
+    });
+  }
+
+  function renderTime(){
+    var m = totalMin(), r = timeRange();
+    gid('dryTime').textContent = m ? '合計 ' + m + '分' + (r ? '（' + r + '）' : '') : '時間（分）を入れると、合計と時刻が出ます';
+  }
+  function renderDay(){
+    var d = day(); gid('dryPos').value = d.pos;
+    gid('dryDay').innerHTML = d.items.length ? d.items.map(function(x, i){
+      return '<div class="dRow" data-uid="' + e(x.uid) + '" role="group" aria-label="' + (i + 1) + '番目 ' + e(x.name) + '">' +
+        '<span class="dName">' + (i + 1) + '．' + e(x.name) + '</span>' +
+        '<label>回数・セット <input class="dAmt" type="text" value="' + e(x.amount || '') + '"></label>' +
+        '<label><input class="dMin" type="number" min="0" inputmode="numeric" value="' + e(x.min || '') + '"> 分</label>' +
+        '<label style="flex:1;display:flex;gap:4px;align-items:center">メモ <input class="dMemo" type="text" value="' + e(x.memo || '') + '"></label>' +
+        '<button type="button" class="btn small" data-act="up" aria-label="' + e(x.name) + 'を上へ">上へ</button>' +
+        '<button type="button" class="btn small" data-act="down" aria-label="' + e(x.name) + 'を下へ">下へ</button>' +
+        '<button type="button" class="btn small" data-act="del" aria-label="' + e(x.name) + 'を外す">外す</button></div>';
+    }).join('') : '<p class="dryNote">まだ入っていません。下の登録した種目から選んでください。</p>';
+    renderTime();
+  }
+  function renderLib(){
+    var L = lib();
+    if(!L.length){ gid('dryLibList').innerHTML = '<p class="dryNote">まだ種目が登録されていません。いちばん下で登録してください。</p>'; return; }
+    var cats = CATS.concat(L.map(function(x){ return x.cat; }).filter(function(c){ return c && CATS.indexOf(c) < 0; }));
+    gid('dryLibList').innerHTML = cats.filter(function(c, i){ return cats.indexOf(c) === i; }).map(function(c){
+      var xs = L.filter(function(x){ return (x.cat || 'その他') === c; }); if(!xs.length) return '';
+      return '<div class="lCat">' + e(c) + '</div>' + xs.map(function(x){
+        return '<div class="lRow"><label><input type="checkbox" data-pick="' + e(x.id) + '"> <span><b>' + e(x.name) + '</b>' +
+          (x.amount ? '　' + e(x.amount) : '') + (+x.min > 0 ? '　' + e(x.min) + '分' : '') + (x.memo ? '　<span class="muted">' + e(x.memo) + '</span>' : '') + '</span></label>' +
+          '<button type="button" class="btn small" data-lact="edit" data-id="' + e(x.id) + '" aria-label="' + e(x.name) + 'の登録を直す">直す</button>' +
+          '<button type="button" class="btn small ghost" data-lact="rm" data-id="' + e(x.id) + '" aria-label="' + e(x.name) + 'の登録を消す">消す</button></div>';
+      }).join('');
+    }).join('');
+  }
+  function addChecked(){
+    var picks = Array.prototype.slice.call(gid('dryLibList').querySelectorAll('input[data-pick]:checked'));
+    if(!picks.length){ toast('入れたい種目に印を付けてください'); return; }
+    var d = day();
+    picks.forEach(function(cb){
+      var x = lib().find(function(y){ return y.id === cb.dataset.pick; }); if(!x) return;
+      d.items.push({uid:newId(), libId:x.id, name:x.name, cat:x.cat, amount:x.amount || '', min:+x.min || 0, memo:x.memo || ''});
+      cb.checked = false;
+    });
+    commitMenu(); renderDay(); renderRow();
+    toast(picks.length + '種目を入れました');
+  }
+  function resetForm(){
+    editId = null;
+    ['dfName','dfAmt','dfMin','dfMemo'].forEach(function(k){ gid(k).value = ''; });
+    gid('dfSave').textContent = '登録する'; gid('dfCancel').classList.add('hidden');
+    gid('dryFormH').textContent = '新しく種目を登録する';
+  }
+  function saveForm(){
+    var name = gid('dfName').value.trim();
+    if(!name){ toast('種目名を入れてください'); gid('dfName').focus(); return; }
+    var rec = {name:name, cat:gid('dfCat').value, amount:gid('dfAmt').value.trim(), min:Math.max(0, parseInt(gid('dfMin').value, 10) || 0), memo:gid('dfMemo').value.trim()};
+    if(editId){
+      var x = lib().find(function(y){ return y.id === editId; });
+      if(x) Object.assign(x, rec);
+      toast('「' + name + '」を直しました');
+    } else {
+      rec.id = newId(); lib().push(rec);
+      toast('「' + name + '」を登録しました');
+    }
+    scheduleSave(); resetForm(); renderLib(); gid('dfName').focus();
+  }
+  function openDlg(){
+    buildDlg(); resetForm(); renderDay(); renderLib();
+    showOv('dryOv');
+  }
+
+  if(typeof renderMenuView === 'function' && !renderMenuView.__dryW){
+    var prev = renderMenuView;
+    var wrapped = function(){ var r = prev.apply(this, arguments); try{ renderRow(); }catch(err){} return r; };
+    wrapped.__dryW = true;
+    try{ renderMenuView = wrapped; }catch(err){}
+  }
+  /* 水泳のメニューを書きかえたら、ドライランドの時刻も合わせる */
+  document.addEventListener('input', function(ev){ if(ev.target && (ev.target.tagName === 'TEXTAREA' || ev.target.id === 'mStart') && hasDry()){ clearTimeout(renderRow._t); renderRow._t = setTimeout(function(){ try{ renderRow(); }catch(err){} }, 600); } });
+  document.addEventListener('DOMContentLoaded', function(){ try{ renderRow(); }catch(err){} });
+  window.renderDry = renderRow;
 })();
 </script>
 </body>

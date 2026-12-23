@@ -11672,5 +11672,239 @@ document.addEventListener('DOMContentLoaded', init);
   window.renderDry = renderRow;
 })();
 </script>
+<!-- 予測変換候補（2026-12-24）: メニュー入力で文字を入れると、対象外・登録済み・使ったことのある用語の候補を出す。
+     例：M→McEvoyFloatKick、P→Pull／Power、K→Kick。クリック／タップ、またはTab（書式のグレー予測が出ていないとき）で確定。
+     ↑↓で選択、Enterは↑↓で選んだときだけ確定（改行とぶつからないため）。Escで閉じる。
+     書式のグレー予測（ghostNow）が出ている間はTabをそちらに譲る。 -->
+<style>
+  .wcPop{position:absolute;z-index:80;min-width:190px;max-width:min(320px,92%);background:#fff;border:2px solid #c8102e;border-radius:12px;box-shadow:0 10px 28px rgba(13,43,78,.28);padding:6px;display:none}
+  .wcPop.on{display:block}
+  .wcItem{display:flex;align-items:center;gap:8px;width:100%;text-align:left;background:#fff;border:0;border-radius:8px;padding:9px 10px;font-size:18px;font-weight:800;color:#16202e;cursor:pointer;font-family:inherit}
+  .wcItem .wcTag{margin-left:auto;font-size:11.5px;font-weight:700;color:#fff;background:#8a97a5;border-radius:999px;padding:2px 8px;white-space:nowrap}
+  .wcItem .wcTag.none{background:#c8102e}
+  .wcItem .wcTag.used{background:#1a4a80}
+  .wcItem.sel{background:#fdecec;outline:2px solid #c8102e}
+  .wcItem:hover{background:#fdecec}
+  .wcHint{font-size:11.5px;color:#5b6b7c;padding:4px 10px 2px;font-weight:700}
+</style>
+<script>
+(function(){
+  'use strict';
+  /* 組み込みの用語（順番は候補の優先順位にも使う） */
+  var BUILTIN = [
+    'Pull','Power','Kick','Swim','Drill','Agility','W-up','Down',
+    'Fast','Faster','Fastest','Dash','Sprint','Smooth','EZ','LR','Hard','Race','Max',
+    'IMO','IM','Fly','Ba','Br','Fr','S1','Choice',
+    'paddle','fin','fins','snorkel','pullbuoy','board','noboard','with',
+    'A1','A2','AT','VO2','LT','LP','SP','EN1','EN2','EN3','DES','broken','descend','threshold','tempo','aerobic','recovery','easy','scull','dive',
+    'キック','プル','ドリル','スイム','アップ','ダウン','パドル','フィン','シュノーケル','プルブイ','平泳ぎ','背泳ぎ','自由形','個人メドレー'
+  ];
+  var STOP = {the:1,and:1,for:1,with2:1,set:1,sets:1,rep:1,reps:1,min:1,sec:1};
+  var pop = null, cur = null; /* cur: {ta, start, end, word, items:[{text,tag}], sel, navigated} */
+  var composing = false, suppressKey = '';
+  var histCache = null, histAt = 0;
+
+  function esc(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+  function isMenuTA(t){
+    return t && t.tagName === 'TEXTAREA' && t.closest && t.closest('#panels') && t.closest('.tawrap');
+  }
+  /* 使ったことのある用語：保存済みメニュー＋今の列から拾い、元の表記（大文字小文字）を覚える */
+  function history(){
+    var now = Date.now();
+    if(histCache && now - histAt < 1500) return histCache;
+    var map = {}; /* lower -> {text, n} */
+    function scan(text){
+      if(!text) return;
+      var toks = String(text).match(/[A-Za-z][A-Za-z0-9]*(?:-[A-Za-z0-9]+)?|[ぁ-んァ-ヶ一-龠ー]{2,}/g) || [];
+      toks.forEach(function(tok){
+        if(tok.length < 2) return;
+        var k = tok.toLowerCase();
+        if(STOP[k]) return;
+        if(!map[k]) map[k] = {text:tok, n:0, forms:{}};
+        map[k].n++;
+        map[k].forms[tok] = (map[k].forms[tok] || 0) + 1;
+      });
+    }
+    try{
+      if(typeof S !== 'undefined' && S && S.menus){
+        Object.keys(S.menus).forEach(function(id){
+          var m = S.menus[id];
+          (m.panels || []).forEach(function(p){ scan(p.text); });
+        });
+      }
+      if(typeof M !== 'undefined' && M && M.panels) M.panels.forEach(function(p){ scan(p.text); });
+      document.querySelectorAll('#panels textarea').forEach(function(ta){ scan(ta.value); });
+    }catch(e){}
+    Object.keys(map).forEach(function(k){
+      var best = map[k].text, bn = -1;
+      Object.keys(map[k].forms).forEach(function(f){ if(map[k].forms[f] > bn){ bn = map[k].forms[f]; best = f; } });
+      map[k].text = best;
+    });
+    histCache = map; histAt = now;
+    return map;
+  }
+  function candidates(word){
+    var w = word.toLowerCase();
+    var hist = history();
+    var pool = {}; /* lower -> {text, score, tag} */
+    function add(text, score, tag){
+      if(!text) return;
+      var k = String(text).toLowerCase();
+      if(k === w) return;                       /* 打ち終わった言葉そのものは出さない */
+      if(k.indexOf(w) !== 0) return;            /* 前方一致だけ */
+      if(!pool[k] || score > pool[k].score) pool[k] = {text:text, score:score, tag:tag || ''};
+      else if(tag && !pool[k].tag) pool[k].tag = tag;
+    }
+    /* 1) 登録済みの言葉（対象外を含む）。元の表記は履歴から復元する */
+    try{
+      if(typeof fastRules === 'function'){
+        var labels = fastRules().labels || {};
+        Object.keys(labels).forEach(function(k){
+          var disp = (hist[k] && hist[k].text) || k;
+          var kind = labels[k];
+          add(disp, kind === 'none' ? 1000 : 900, kind === 'none' ? '対象外' : kind === 'fast' ? '速い' : '速くない');
+        });
+        var block = fastRules().block || {};
+        Object.keys(block).forEach(function(k){ add((hist[k] && hist[k].text) || k.toUpperCase(), 900, '登録済み'); });
+      }
+    }catch(e){}
+    /* 2) 使ったことのある用語（よく使う順） */
+    Object.keys(hist).forEach(function(k){
+      add(hist[k].text, 500 + Math.min(hist[k].n, 200), '使った用語');
+    });
+    /* 3) 組み込みの用語 */
+    BUILTIN.forEach(function(t, i){ add(t, 400 - i, ''); });
+    return Object.keys(pool).map(function(k){ return pool[k]; })
+      .sort(function(a, b){ return b.score - a.score || a.text.length - b.text.length || (a.text < b.text ? -1 : 1); })
+      .slice(0, 8);
+  }
+  function wordBefore(ta){
+    if(ta.selectionStart !== ta.selectionEnd) return null;
+    var pos = ta.selectionStart;
+    var before = ta.value.slice(0, pos);
+    var m = before.match(/[A-Za-z][A-Za-z0-9-]*$|[ぁ-んァ-ヶ一-龠ー]+$/);
+    if(!m) return null;
+    /* 直後が英数字なら単語の途中なので出さない */
+    if(/[A-Za-z0-9]/.test(ta.value.charAt(pos))) return null;
+    return {word:m[0], start:pos - m[0].length, end:pos};
+  }
+  function ensurePop(ta){
+    var wrap = ta.closest('.tawrap');
+    if(!wrap) return null;
+    if(!pop){
+      pop = document.createElement('div');
+      pop.className = 'wcPop';
+      pop.setAttribute('role', 'listbox');
+      pop.setAttribute('aria-label', '用語の候補');
+      pop.addEventListener('mousedown', function(e){ e.preventDefault(); }); /* フォーカスを奪わない */
+      pop.addEventListener('click', function(e){
+        var b = e.target.closest('[data-wc]');
+        if(b) accept(parseInt(b.getAttribute('data-wc'), 10));
+      });
+    }
+    if(pop.parentElement !== wrap) wrap.appendChild(pop);
+    return pop;
+  }
+  function place(ta, start){
+    var cs = getComputedStyle(ta);
+    var lh = parseFloat(cs.lineHeight) || 24;
+    var pl = parseFloat(cs.paddingLeft) || 12, pt = parseFloat(cs.paddingTop) || 10;
+    var upto = ta.value.slice(0, start);
+    var line = upto.split('\n').length - 1;
+    var colText = upto.slice(upto.lastIndexOf('\n') + 1);
+    var meas = document.createElement('span');
+    meas.style.cssText = 'position:absolute;left:-9999px;top:0;visibility:hidden;white-space:pre';
+    meas.style.font = cs.font; meas.style.letterSpacing = cs.letterSpacing; meas.style.tabSize = cs.tabSize;
+    meas.textContent = colText;
+    document.body.appendChild(meas);
+    var w = meas.getBoundingClientRect().width;
+    meas.remove();
+    var wrap = ta.closest('.tawrap');
+    var maxLeft = Math.max(0, (wrap ? wrap.clientWidth : 320) - 330);
+    pop.style.left = Math.max(0, Math.min(pl + w - ta.scrollLeft, maxLeft)) + 'px';
+    pop.style.top = (pt + (line + 1) * lh - ta.scrollTop + 4) + 'px';
+  }
+  function render(){
+    if(!cur || !cur.items.length){ hide(); return; }
+    ensurePop(cur.ta);
+    pop.innerHTML = cur.items.map(function(it, i){
+      return '<button type="button" class="wcItem' + (i === cur.sel ? ' sel' : '') + '" role="option" aria-selected="' + (i === cur.sel) + '" data-wc="' + i + '">' +
+        '<span>' + esc(it.text) + '</span>' +
+        (it.tag ? '<span class="wcTag' + (it.tag === '対象外' ? ' none' : it.tag === '使った用語' ? ' used' : '') + '">' + esc(it.tag) + '</span>' : '') +
+        '</button>';
+    }).join('') + '<div class="wcHint">クリック／Tabで入れる　↑↓で選ぶ　Escで閉じる</div>';
+    pop.classList.add('on');
+    place(cur.ta, cur.start);
+  }
+  function hide(){ if(pop) pop.classList.remove('on'); cur = null; }
+  function update(ta){
+    if(composing || !isMenuTA(ta)){ hide(); return; }
+    /* 書式のグレー予測が出ている間は候補を出さない（表示もTabもぶつけない） */
+    try{ if(typeof ghostNow !== 'undefined' && ghostNow && ghostNow.text){ hide(); return; } }catch(e){}
+    var wb = wordBefore(ta);
+    if(!wb){ hide(); return; }
+    var key = wb.start + ':' + wb.word;
+    if(key === suppressKey){ hide(); return; }
+    var items = candidates(wb.word);
+    if(!items.length){ hide(); return; }
+    var keepSel = (cur && cur.ta === ta && cur.start === wb.start) ? Math.min(cur.sel, items.length - 1) : 0;
+    cur = {ta:ta, start:wb.start, end:wb.end, word:wb.word, items:items, sel:keepSel, navigated:false};
+    render();
+  }
+  function accept(idx){
+    if(!cur) return;
+    var it = cur.items[idx == null ? cur.sel : idx];
+    if(!it) return;
+    var ta = cur.ta;
+    ta.value = ta.value.slice(0, cur.start) + it.text + ta.value.slice(cur.end);
+    var pos = cur.start + it.text.length;
+    ta.selectionStart = ta.selectionEnd = pos;
+    suppressKey = cur.start + ':' + it.text;
+    hide();
+    ta.focus();
+    ta.dispatchEvent(new Event('input', {bubbles:true}));
+  }
+  document.addEventListener('compositionstart', function(e){ if(isMenuTA(e.target)) composing = true; });
+  document.addEventListener('compositionend', function(e){ if(isMenuTA(e.target)){ composing = false; update(e.target); } });
+  document.addEventListener('input', function(e){
+    if(!isMenuTA(e.target)) return;
+    if(suppressKey && wordBefore(e.target) && (wordBefore(e.target).start + ':' + wordBefore(e.target).word) !== suppressKey) suppressKey = '';
+    update(e.target);
+  });
+  document.addEventListener('click', function(e){ if(isMenuTA(e.target)) update(e.target); });
+  document.addEventListener('keyup', function(e){
+    if(!isMenuTA(e.target)) return;
+    if(['ArrowDown','ArrowUp','Enter','Tab','Escape'].indexOf(e.key) >= 0) return;
+    update(e.target);
+  });
+  document.addEventListener('keydown', function(e){
+    if(!cur || !isMenuTA(e.target) || e.target !== cur.ta) return;
+    if(e.key === 'Escape'){ e.preventDefault(); suppressKey = cur.start + ':' + cur.word; hide(); return; }
+    if(e.key === 'ArrowDown' || e.key === 'ArrowUp'){
+      e.preventDefault();
+      cur.sel = (cur.sel + (e.key === 'ArrowDown' ? 1 : -1) + cur.items.length) % cur.items.length;
+      cur.navigated = true;
+      render();
+      return;
+    }
+    if(e.key === 'Tab'){
+      /* 書式のグレー予測が出ているときは、Tabはそちらを優先する（ぶつけない） */
+      var ghostOn = false;
+      try{ ghostOn = typeof ghostNow !== 'undefined' && ghostNow && ghostNow.text; }catch(err){}
+      if(ghostOn){ hide(); return; }
+      e.preventDefault(); e.stopPropagation();
+      accept();
+      return;
+    }
+    if(e.key === 'Enter' && cur.navigated && !e.ctrlKey && !e.metaKey){
+      e.preventDefault(); e.stopPropagation();
+      accept();
+    }
+  }, true);
+  document.addEventListener('focusout', function(e){ if(isMenuTA(e.target)) setTimeout(hide, 120); });
+  document.addEventListener('scroll', function(e){ if(cur && e.target === cur.ta) place(cur.ta, cur.start); }, true);
+  window.__wcUpdate = update; /* テスト用 */
+})();
+</script>
 </body>
 </html>

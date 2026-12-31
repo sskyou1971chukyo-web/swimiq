@@ -415,7 +415,7 @@ const D = {"REFS":{"hpsc2026":"日本スポーツ振興センター ハイパフ
 const EX = D.EX, EXMAP = Object.fromEntries(EX.map(e=>[e.id,e]));
 const REFS = D.REFS, REF_KIND = D.REF_KIND, REF_URL = D.REF_URL, REF_NOTE = D.REF_NOTE, REF_WARN = D.REF_WARN, EVID = D.EVID, REF_ORDER = D.REF_ORDER;
 const CATS = D.CATS, PARTS = D.PARTS, PLACES = D.PLACES, STROKE_LABEL = D.STROKE_LABEL, BODY_VIEWS = D.BODY_VIEWS, BODY_MAP = D.BODY_MAP;
-const APP_VER = '2026-12-31 自由形短距離メニュー';
+const APP_VER = '2026-12-31 自由形短距離メニューを種目一覧にも';
 const SYNC_URL = D.SYNC_URL;
 const LV_STAR = {direct:'⭐⭐⭐', related:'⭐⭐', none:'⭐'}, LV_N = {direct:3, related:2, none:1};
 const LV_LABEL = {direct:'この種目を調べた論文あり', related:'関連する研究または書籍', none:'伝統的な練習（論文は未確認）'};
@@ -3053,6 +3053,7 @@ joinPing();
 
 /* 更新のお知らせ：新しい版になったら最初の画面に説明を出す。更新のたびに APP_NEWS の先頭へ1件足す */
 const APP_NEWS = [
+   { v:'20261231d', date:'12月31日', items:[ '「自由形短距離メニュー」が、種目の一覧で「泳ぎ：自由形」を選んだときにも、いちばん上に出るようになりました。押すと中身（回旋パワー／回旋に耐える安定性／水中とつなぐの7種目）が見られ、種目を押せばその種目の詳しい画面へ行けます。そのままメニューに入れることもできます' ] },
    { v:'20261231c', date:'12月31日', items:[ '「自由形短距離メニュー」を追加しました。外腹斜筋を狙う週2回・20分のメニューです。コーチはメニュー作りの「3 メニュー」から、選手は今日の画面から、このメニューをそのまま入れて実施できます', '新しい種目「ケーブル／チューブ回旋」「片膝立ちワンアームロー＋反対脚伸展」「壁キック」「15m水中キック」を追加しました（種目の一覧と検索から選べます）' ] },
    { v:'20261231b', date:'12月31日', items:[ '種目ごとに実施日を直せるようになりました。選手は種目の記録を開いて「この種目の実施日を直す」から、コーチは記録を入力する画面の種目ごとの「この種目の実施日を直す」から、その種目だけ別の日に移せます。一覧や集計にも新しい日付で反映されます' ] },
    { v:'20261231a', date:'12月31日', items:[ '記録の実施日を後から直せるようになりました。選手はその日のノートの「実施日を直す」から、コーチは記録を入力する画面の「実施日を直す」から移せます。一覧や集計、コーチへの送信にも新しい日付で反映されます', '新しい種目「ベンチプル」を追加しました（背中の引く種目です。種目の一覧と検索から選べます）' ] },
@@ -4773,16 +4774,45 @@ const _coachFS = VIEWS.coach; VIEWS.coach = p=>{ const v = _coachFS(p);
   return v; };
 /* 選手：メニューがまだない日の今日の画面に、入口を置く */
 function fsLoadAthlete(){ const k = curDay(); const d = day(k);
-  if(d.rows.length && !confirm('今のメニューと入れ替えますか？')) return;
+  if(d.rows.length && !confirm('今のメニューと入れ替えますか？')) return false;
   d.rows = fsRows(); d.src = 'self'; d.note = fsNoteText(); d.purpose = 'power';
   save(); render(false); const h = $('#pg2'); if(h) h.focus();
-  say(FS_MENU.name+'を入れました（7種目）'); }
+  say(FS_MENU.name+'を入れました（7種目）'); return true; }
 const _todayFS = VIEWS.today; VIEWS.today = p=>{ const v = _todayFS(p); const d = db.days[curDay()];
   if(d && !d.rows.length && !d.finished){
     v.html = '<section class="page" aria-label="'+esc(FS_MENU.name)+'">'+fsCardHTML('fsLoadAthlete','このメニューで始める')+'</section>' + v.html;
     const a0 = v.after; v.after = ()=>{ if(a0) a0(); const b = $('#fsLoadAthlete'); if(b) b.addEventListener('click', fsLoadAthlete); };
   }
   return v; };
+/* 種目の一覧で「泳ぎ：自由形」を選んだとき、一覧の先頭にも入口を出す（2026-12-31 追加指示）。
+   件数表示（○種目）はそのままにし、カードは件数の下・種目一覧のいちばん上に置く。
+   自由形以外（他の泳ぎ・部位・器具・ふつう等）では出さない。名前で検索しているときも出さない。
+   中身の種目を押すとその種目の詳しい画面へ行く。導線は既存の投入の仕組みを再利用する
+   （コーチはメニュー作りの下書きへ、選手は今日のメニューへ）。 */
+function fsExCardHTML(){
+  return '<div class="fscard"><p class="fsttl">'+esc(FS_MENU.name)+'</p><p class="fssub">'+esc(FS_MENU.sub)+'　全7種目</p>' +
+    '<details class="more"><summary>中身を見る（3つのまとまり・7種目）</summary><div class="inner">' +
+    FS_MENU.groups.map(g=>'<p class="fsgroup">'+esc(g.name)+'</p><div class="fsrows">'+
+      g.rows.map(r=>'<button type="button" class="fsexrow" data-go="detail" data-id="'+r.exId+'" aria-label="'+esc(r.label)+'、'+esc(r.txt)+'、押すと種目の詳しい画面へ"><span>'+esc(r.label)+'</span><b>'+esc(r.txt)+'　›</b></button>').join('')+
+      '</div>').join('') +
+    '</div></details>' +
+    '<button type="button" class="cta" id="fsLoadEx" style="margin-top:10px">'+(isCoach()?'このメニューを入れる（メニュー作りへ）':'このメニューで始める')+'</button></div>';
+}
+(function(){ const st = document.createElement('style');
+  st.textContent = '.fsrows{display:grid;gap:8px}.fsexrow{display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%;text-align:left;background:var(--soft);color:var(--ink);border:1.5px solid var(--line);border-radius:10px;padding:10px 12px;font-size:1rem;font-weight:700;cursor:pointer}' +
+    '.fsexrow b{white-space:nowrap;color:#C8102E}';
+  document.head.appendChild(st); })();
+const _exResHTMLFS = exResHTML;
+exResHTML = function(){ const h = _exResHTMLFS(); const F = exF();
+  if(F.mode !== 'stroke:Fr' || String(F.q||'').trim()) return h;
+  const i = h.indexOf('</p>'); if(i < 0) return h;
+  return h.slice(0, i+4) + fsExCardHTML() + h.slice(i+4); };
+const _exBindResFS = exBindRes;
+exBindRes = function(){ _exBindResFS(); const b = $('#fsLoadEx'); if(!b) return;
+  b.addEventListener('click', ()=>{ pick = false;
+    if(isCoach()){ go('coach'); fsLoadCoach(); }
+    else if(fsLoadAthlete()){ go('today'); say(FS_MENU.name+'を入れました（7種目）'); }
+  }); };
 /* 起動直後の最初の描画（render(false) はこの節より前で走る）にも入口を出すため、最後に一度描き直す */
 try{ if(db.ready) render(false); }catch(e){}
 </script>

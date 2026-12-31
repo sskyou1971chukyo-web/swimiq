@@ -4830,5 +4830,24 @@ try{ if(db.ready) render(false); }catch(e){}
 }catch(e){} })();
 
 </script>
+
+<script>
+/* SWIM IQ統合ホーム（home.html）からの選手引き継ぎ（2027-01-01追加）。
+   ?athlete=名前 で開き、その名前が選手名簿（db.names）にあれば、
+   提案・カレンダーの対象選手を最初からその選手にする。 */
+(function(){
+  try{
+    var name = new URLSearchParams(location.search).get('athlete');
+    if(!name || typeof db === 'undefined') return;
+    var norm = function(s){ return String(s).replace(/[\s　]/g, ''); };
+    var hit = (db.names || []).find(function(n){ return norm(n) === norm(name); });
+    if(!hit) return;
+    db.prop = db.prop || {}; db.prop.name = hit;
+    db.acal = db.acal || {}; db.acal.name = hit;
+    if(typeof save === 'function') save();
+    if(typeof render === 'function' && db.ready) render(false);
+  }catch(e){}
+})();
+</script>
 </body>
 </html>

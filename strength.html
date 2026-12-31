@@ -415,7 +415,7 @@ const D = {"REFS":{"hpsc2026":"日本スポーツ振興センター ハイパフ
 const EX = D.EX, EXMAP = Object.fromEntries(EX.map(e=>[e.id,e]));
 const REFS = D.REFS, REF_KIND = D.REF_KIND, REF_URL = D.REF_URL, REF_NOTE = D.REF_NOTE, REF_WARN = D.REF_WARN, EVID = D.EVID, REF_ORDER = D.REF_ORDER;
 const CATS = D.CATS, PARTS = D.PARTS, PLACES = D.PLACES, STROKE_LABEL = D.STROKE_LABEL, BODY_VIEWS = D.BODY_VIEWS, BODY_MAP = D.BODY_MAP;
-const APP_VER = '2026-12-31 種目ごとに実施日を直せる';
+const APP_VER = '2026-12-31 自由形短距離メニュー';
 const SYNC_URL = D.SYNC_URL;
 const LV_STAR = {direct:'⭐⭐⭐', related:'⭐⭐', none:'⭐'}, LV_N = {direct:3, related:2, none:1};
 const LV_LABEL = {direct:'この種目を調べた論文あり', related:'関連する研究または書籍', none:'伝統的な練習（論文は未確認）'};
@@ -3053,6 +3053,7 @@ joinPing();
 
 /* 更新のお知らせ：新しい版になったら最初の画面に説明を出す。更新のたびに APP_NEWS の先頭へ1件足す */
 const APP_NEWS = [
+   { v:'20261231c', date:'12月31日', items:[ '「自由形短距離メニュー」を追加しました。外腹斜筋を狙う週2回・20分のメニューです。コーチはメニュー作りの「3 メニュー」から、選手は今日の画面から、このメニューをそのまま入れて実施できます', '新しい種目「ケーブル／チューブ回旋」「片膝立ちワンアームロー＋反対脚伸展」「壁キック」「15m水中キック」を追加しました（種目の一覧と検索から選べます）' ] },
    { v:'20261231b', date:'12月31日', items:[ '種目ごとに実施日を直せるようになりました。選手は種目の記録を開いて「この種目の実施日を直す」から、コーチは記録を入力する画面の種目ごとの「この種目の実施日を直す」から、その種目だけ別の日に移せます。一覧や集計にも新しい日付で反映されます' ] },
    { v:'20261231a', date:'12月31日', items:[ '記録の実施日を後から直せるようになりました。選手はその日のノートの「実施日を直す」から、コーチは記録を入力する画面の「実施日を直す」から移せます。一覧や集計、コーチへの送信にも新しい日付で反映されます', '新しい種目「ベンチプル」を追加しました（背中の引く種目です。種目の一覧と検索から選べます）' ] },
    { v:'20261230a', date:'12月30日', items:[ 'コーチが選手の記録を入力できるようになりました（選手の結果で名前を押し、いちばん上の「この選手の記録を入力する」から）。入力した記録は、選手のノートにも入ります' ] },
@@ -4656,6 +4657,134 @@ const _syncItemsCR = syncItems; syncItems = function(){ return _syncItemsCR().ma
 const _todayCR = VIEWS.today; VIEWS.today = p=>{ const v = _todayCR(p); const d = db.days[curDay()]; const c = d ? d.rows.filter(r=>r.byCoach).length : 0; if(c) v.html = '<p class="note">コーチが入力した記録が'+c+'種目入っています。</p>'+v.html; return v; };
 (function(){ const st = document.createElement('style'); st.textContent = '.crset{display:grid;grid-template-columns:28px 1fr 1fr;gap:8px;align-items:center;margin-top:8px;font-weight:700}.crset input{width:100%;min-width:0;min-height:56px;text-align:center;font-size:1.3rem;font-weight:700;border:2px solid var(--line);border-radius:8px;background:var(--soft);color:var(--ink)}.crhd{font-size:.9rem;text-align:center;margin-top:2px}.crbtns{display:flex;flex-wrap:wrap;gap:8px}.crdate{min-width:0;max-width:100%;-webkit-appearance:none;appearance:none}'; document.head.appendChild(st); })();
 
+
+/* ============ 自由形短距離メニュー（2026-12-31） ============
+   外腹斜筋を狙う週2回・20分のドライランド／ウエイトメニュー。
+   「項目」は、組み込みのプリセットメニューとして作る。保存したメニュー（db.savedMenus）と
+   同じ考え方で、コーチはメニュー作り（3 メニュー）から下書きに入れて選手へ送れ、
+   選手は今日の画面からその日のメニューに入れて実施できる。
+   3つのまとまり（回旋パワー／回旋に耐える安定性／水中とつなぐ）と回数・セット数は、
+   入口のカードと、入れたときのメモ（コーチのメモ・順番の説明）に書く。
+   既存の種目で済むものは既存を使う（メディシンボール回旋スロー＝mb_rot、
+   パロフプレス＝c_pallof、サイドプランク＝c_sideplank）。無い4種目を新規登録する。
+   イラストは自作せず、カード未登録の種目として近い種目のカードを代用表示する。 */
+const FS_NEW_EX = [
+  {id:'u_cablerot', name:'ケーブル／チューブ回旋', cat:'core', type:'loaded', check:['tho'], strokes:['Fr'],
+   muscles:'外腹斜筋・内腹斜筋・腹横筋', why:'ケーブルやチューブを横から引いて、骨盤を正面に保ったまま胸郭を回す。重さを細かく変えられる回旋の筋力種目。',
+   swim:'自由形のローリングで、骨盤に対して胸郭を回す力。外腹斜筋が胸郭の回旋とストリームラインの保持の両方に働く。',
+   merit:['重さを数字で管理でき、推定1RMの変化を追いやすい','チューブならプールサイドでもできる','回す速さを変えて、筋力にもパワーにも使える'],
+   demerit:['腰椎でひねると腰の負担が大きい。回旋は胸椎で行う','腕で引くと体幹への刺激が逃げる'],
+   cue:'へそは正面のまま、胸の向きだけを変える。腕は胸の前に固定する。', refs:['mcgill2016','nsca2016'], lv:'related',
+   places:[{part:'core', sub:'ko', main:true}], near:137},
+  {id:'u_hkrow', name:'片膝立ちワンアームロー＋反対脚伸展', cat:'pull', type:'loaded', check:[], strokes:['Fr'],
+   muscles:'広背筋・菱形筋・外腹斜筋・中臀筋', why:'片膝立ちで反対の脚を後ろへ伸ばし、片手でダンベルやケーブルを引く。引く力と、体が回らないように耐える力を同時に使う。',
+   swim:'プルで片腕が水を押さえる間、体幹が回りすぎないように支える力。ローリングの角度を保ったまま引く感覚につながる。',
+   merit:['引く種目でありながら、抗回旋の安定性も同時に鍛えられる','片側ずつ行えるので左右差を確認できる','重さを数字で管理でき、推定1RMの変化を追いやすい'],
+   demerit:['バランスが崩れると腰が反ったり体が回ったりして、刺激が逃げる','重すぎると反対の脚が下がり、姿勢が保てない'],
+   cue:'頭から伸ばした脚まで一直線。骨盤の向きを変えずに肘を後ろへ引く。', refs:['fenwick2009','nsca2016','mcgill2016'], lv:'related',
+   places:[{part:'back', sub:'bl', main:true},{part:'core', sub:'ko', main:false},{part:'legs', sub:'lg', main:false}], near:75},
+  {id:'u_wallkick', name:'壁キック', cat:'core', type:'core', check:[], strokes:['Fr'],
+   muscles:'腹直筋・外腹斜筋・股関節屈筋群・大腿四頭筋', why:'壁につかまって、体幹を固めたまま速くキックする。陸上で作った体幹の固さと、水中のキックをつなぐ種目。',
+   swim:'ストリームラインを崩さずに蹴る感覚。体幹が緩むと腰が反って抵抗が増えるので、固めたまま蹴ることを覚える。',
+   merit:['プールでそのままでき、陸上の体幹トレーニングと水中をつなげられる','時間で管理でき、短時間で追い込める'],
+   demerit:['体幹が緩むと腰が反り、キックが大きく乱れる','肩に痛みがある選手は壁へのつかまり方を調整する'],
+   cue:'おへそを背中に近づけて体幹を固め、小さく速く蹴る。', refs:['mcgill2016','weston2015'], lv:'related',
+   places:[{part:'core', sub:'ka', main:true},{part:'core', sub:'ko', main:false},{part:'legs', sub:'la', main:false}], near:139},
+  {id:'u_uwkick', name:'15m水中キック', cat:'core', type:'core', check:[], strokes:['Fr'],
+   muscles:'腹直筋・外腹斜筋・股関節屈筋群・大腿四頭筋', why:'ストリームラインのまま水中を15mキックする。スタートとターンのあとの水中局面を、そのままの形で鍛える。',
+   swim:'スタート・ターンの水中局面と、浮き上がりの速さ。外腹斜筋を含む体幹で姿勢を保ち、抵抗の小さい形で進む。',
+   merit:['レースの水中局面そのもので、形と速さを同時に確かめられる','体幹を固める意識が、浮き上がり後の泳ぎにもつながる'],
+   demerit:['息が続かない選手は距離を短くして形を優先する','体がうねると抵抗が増えるので、速さより形を先にそろえる'],
+   cue:'頭から足先まで一直線。腕と体幹を固めて、小さく速く蹴る。', refs:['weston2015','mcgill2016'], lv:'related',
+   places:[{part:'core', sub:'ka', main:true},{part:'core', sub:'ko', main:false},{part:'legs', sub:'la', main:false}], near:139}
+];
+FS_NEW_EX.forEach(x=>{ if(EXMAP[x.id]) return; const e = Object.assign({}, x); delete e.places; delete e.near;
+  EX.push(e); EXMAP[e.id] = e; PLACES[e.id] = x.places; if(x.near && KC_CBY[x.near]) KC_NEAR_ID[e.id] = x.near; });
+Object.assign(EXINFO_BUILTIN, {
+  u_cablerot: {fm:'1. ケーブルやチューブを胸の高さにセットし、横向きに立つ\n2. 両手で持ち、腕を胸の前に伸ばす\n3. 骨盤を正面に保ったまま、胸郭を回して引く\n4. ゆっくり戻し、左右それぞれ行う',
+    ms:'腰でひねる → 骨盤を正面に固定し、胸から回す\n腕で引く → 腕は胸の前に固定し、体の回旋で動かす\n反動を使う → 戻すときもゆっくり、張りを保つ',
+    tip:'「へそは正面、胸だけ回す」と意識すると、腰ではなく胸椎と腹斜筋で回せる。',
+    ag:'外腹斜筋 / 内腹斜筋', sy:'腹横筋 / 前鋸筋 / 大臀筋（骨盤の安定）', st:'脊柱起立筋 / 中臀筋（骨盤を正面に保つ）',
+    jt:'胸椎：回旋\n肩関節：水平内転・外転（腕は固定）\n股関節：安定を保つ',
+    pl:'水平面の回旋が中心。骨盤が一緒に回っていないかを鏡や動画で確かめると、左右差に気づきやすい。',
+    swim:'自由形のローリングは、骨盤に対して胸郭を回す動きで、外腹斜筋がその中心になる。回旋の筋力が上がると、ローリングの角度を保ったままプルに入れる。',
+    merit:'重さを数字で管理でき、力の伸びを追いやすい\nチューブならプールサイドでもできる\n速さを変えて筋力にもパワーにも使える'},
+  u_hkrow: {fm:'1. 片膝立ちになり、反対の脚を後ろへまっすぐ伸ばす\n2. 頭から伸ばした脚まで一直線に保つ\n3. 片手でダンベルやケーブルを持ち、肘を後ろへ引く\n4. 体の向きを変えずにゆっくり戻し、左右それぞれ行う',
+    ms:'体が回る → 重さを下げ、骨盤の向きを保てる範囲で行う\n腰が反る → おへそを背中に近づけ、体幹を固める\n伸ばした脚が下がる → 脚を高く保てる重さまで下げる',
+    tip:'「引く腕と反対の脚で、体をまっすぐに引っ張り合う」つもりで行うと、体幹が安定する。',
+    ag:'広背筋 / 菱形筋 / 僧帽筋中部', sy:'上腕二頭筋 / 三角筋後部 / 大臀筋（伸ばした脚）', st:'外腹斜筋・腹横筋（回旋に耐える） / 中臀筋（骨盤の安定）',
+    jt:'肩関節：伸展（腕を後ろへ引く）\n肩甲骨：内転\n肘関節：屈曲\n股関節：伸展（反対の脚）',
+    pl:'引く動きは矢状面が中心で、体が回らないように耐える抗回旋（水平面）の安定が同時に求められる。',
+    swim:'プルで片腕が水を押さえる間、反対側の体幹が回りすぎないように支える。外腹斜筋の抗回旋の力が、ローリングの角度とストリームラインの保持につながる。',
+    merit:'引く力と抗回旋の安定性を同時に鍛えられる\n片側ずつで左右差を確認できる\n重さを数字で管理でき、力の伸びを追いやすい'},
+  u_wallkick: {fm:'1. 壁につかまり、体をまっすぐに伸ばす\n2. おへそを背中に近づけて体幹を固める\n3. その姿勢のまま、小さく速くキックする\n4. 決めた時間まで、姿勢を崩さず続ける',
+    ms:'腰が反る → 体幹を固め直し、キックを小さくする\n膝が大きく曲がる → 股関節から小さく速く蹴る\n体が沈む → 壁へのつかまり方と体の角度を調整する',
+    tip:'「体幹は板のように固く、脚だけ速く」と分けると、固めたまま蹴る感覚がつかみやすい。',
+    ag:'股関節屈筋群 / 大腿四頭筋', sy:'腹直筋 / 外腹斜筋（体幹を固める）', st:'腹横筋 / 脊柱起立筋（姿勢の保持）',
+    jt:'股関節：屈曲・伸展の繰り返し\n膝関節：屈曲・伸展\n足関節：底屈を保つ',
+    pl:'キックは矢状面の動きで、体幹は回旋も反りもしないように固定する。',
+    swim:'ストリームラインを崩さずに蹴る感覚を、水中でそのまま確かめられる。外腹斜筋を含む体幹の固さが、抵抗の小さい姿勢の保持につながる。',
+    merit:'プールでそのままでき、陸上の体幹トレーニングと水中をつなげられる\n時間で管理でき、短時間で追い込める'},
+  u_uwkick: {fm:'1. 壁を蹴ってストリームラインを作る\n2. 腕と体幹を固め、頭から足先まで一直線に保つ\n3. 小さく速くキックして15m進む\n4. 形が崩れたら、距離を短くして形を優先する',
+    ms:'体がうねる → 体幹を固め、キックを小さくする\n腕が開く → 手を重ねて頭を挟み、一直線を保つ\n浮き上がりが遅い → 姿勢のまま速さを落とさず浮き上がる',
+    tip:'「板のようにまっすぐな体のまま、脚だけ速く」と意識すると、抵抗の小さい形が保ちやすい。',
+    ag:'股関節屈筋群 / 大腿四頭筋', sy:'腹直筋 / 外腹斜筋（姿勢の保持）', st:'腹横筋 / 脊柱起立筋 / 前鋸筋（腕の固定）',
+    jt:'股関節：屈曲・伸展の繰り返し\n膝関節：屈曲・伸展\n足関節：底屈を保つ',
+    pl:'キックは矢状面の動きで、体幹は回旋しないように固定する。',
+    swim:'スタートとターンの水中局面そのもの。外腹斜筋を含む体幹でストリームラインを保つことが、浮き上がりの速さと、その後の泳ぎの抵抗の小ささにつながる。',
+    merit:'レースの水中局面の形と速さを同時に確かめられる\n体幹を固める意識が浮き上がり後の泳ぎにもつながる'}
+});
+
+const FS_MENU = { name:'自由形短距離メニュー', sub:'外腹斜筋を狙う週2回・20分', groups:[
+  {name:'回旋パワー', rows:[
+    {exId:'mb_rot', label:'メディシンボール回旋スロー', txt:'左右各6回×3セット', reps:6, sets:3, free:{kg:true}, note:'左右各6回'},
+    {exId:'u_cablerot', label:'ケーブル／チューブ回旋', txt:'左右各8回×3セット', reps:8, sets:3, free:{kg:true}, note:'左右各8回'}]},
+  {name:'回旋に耐える安定性', rows:[
+    {exId:'c_pallof', label:'パロフプレス', txt:'左右各10回×3セット', reps:10, sets:3, free:{kg:true}, note:'左右各10回'},
+    {exId:'u_hkrow', label:'片膝立ちワンアームロー＋反対脚伸展', txt:'左右各8回×2セット', reps:8, sets:2, free:{kg:true}, note:'左右各8回'},
+    {exId:'c_sideplank', label:'サイドプランク', txt:'30秒×2セット（左右）', reps:30, sets:2, note:'左右各30秒'}]},
+  {name:'水中とつなぐ', rows:[
+    {exId:'u_wallkick', label:'壁キック', txt:'20秒×4（体幹を固めたまま蹴る）', reps:20, sets:4, note:'20秒。体幹を固めたまま蹴る'},
+    {exId:'u_uwkick', label:'15m水中キック', txt:'15m×4（ストリームラインを崩さない）', reps:15, sets:4, note:'15m。ストリームラインを崩さない'}]}
+]};
+function fsRows(){ const out = []; FS_MENU.groups.forEach(g=>g.rows.forEach(r=>{ const row = newRow(r.exId, {kg:0, reps:r.reps, sets:r.sets, rest:'', free:r.free?Object.assign({},r.free):null, note:r.note||''}); row.why = [g.name]; out.push(row); })); return out; }
+function fsNoteText(){ return FS_MENU.name+'（'+FS_MENU.sub+'）\n' + FS_MENU.groups.map(g=>'【'+g.name+'】\n'+g.rows.map(r=>'・'+r.label+' '+r.txt).join('\n')).join('\n'); }
+function fsCardHTML(btnId, btnTxt){
+  return '<div class="fscard"><p class="fsttl">'+esc(FS_MENU.name)+'</p><p class="fssub">'+esc(FS_MENU.sub)+'　全7種目</p>' +
+    '<details class="more"><summary>中身を見る（3つのまとまり）</summary><div class="inner">' +
+    FS_MENU.groups.map(g=>'<p class="fsgroup">'+esc(g.name)+'</p><ul class="fslist">'+g.rows.map(r=>'<li>'+esc(r.label)+'　<b>'+esc(r.txt)+'</b></li>').join('')+'</ul>').join('') +
+    '</div></details>' +
+    '<button type="button" class="cta" id="'+btnId+'" style="margin-top:10px">'+esc(btnTxt)+'</button></div>';
+}
+(function(){ const st = document.createElement('style');
+  st.textContent = '.fscard{border:2.5px solid #C8102E;border-radius:14px;padding:14px 16px;margin:12px 0;background:var(--pane,#fff)}' +
+    '.fsttl{font-size:1.3rem;font-weight:800;margin:0}.fssub{font-size:1rem;font-weight:700;color:#C8102E;margin:4px 0 6px}' +
+    '.fsgroup{font-weight:800;font-size:1.05rem;margin:12px 0 4px;color:#C8102E}.fslist{margin:0;padding-left:20px;font-size:1rem;line-height:1.6}';
+  document.head.appendChild(st); })();
+/* コーチ：メニュー作りの「3 メニュー」に、保存したメニューと同じ並びで入口を置く */
+function fsLoadCoach(){ const d = draft(); if(d.rows.length) db.discardUndo = JSON.stringify(d);
+  d.rows = fsRows(); d.note = fsNoteText(); d.purpose = 'power'; d.purposeWhy = FS_MENU.name; d.czSeen = true; d.editMid = '';
+  save(); render(false); const h = $('#pg3'); if(h){ h.scrollIntoView({block:'start'}); h.focus({preventScroll:true}); }
+  say(FS_MENU.name+'を入れました（7種目）。選手を選んで送れます'); }
+const _coachFS = VIEWS.coach; VIEWS.coach = p=>{ const v = _coachFS(p);
+  const anchor = '<div class="autobox">';
+  if(v.html.includes(anchor)) v.html = v.html.replace(anchor, fsCardHTML('fsLoadCoach','このメニューを入れる') + anchor);
+  const a0 = v.after; v.after = ()=>{ if(a0) a0(); const b = $('#fsLoadCoach'); if(b) b.addEventListener('click', fsLoadCoach); };
+  return v; };
+/* 選手：メニューがまだない日の今日の画面に、入口を置く */
+function fsLoadAthlete(){ const k = curDay(); const d = day(k);
+  if(d.rows.length && !confirm('今のメニューと入れ替えますか？')) return;
+  d.rows = fsRows(); d.src = 'self'; d.note = fsNoteText(); d.purpose = 'power';
+  save(); render(false); const h = $('#pg2'); if(h) h.focus();
+  say(FS_MENU.name+'を入れました（7種目）'); }
+const _todayFS = VIEWS.today; VIEWS.today = p=>{ const v = _todayFS(p); const d = db.days[curDay()];
+  if(d && !d.rows.length && !d.finished){
+    v.html = '<section class="page" aria-label="'+esc(FS_MENU.name)+'">'+fsCardHTML('fsLoadAthlete','このメニューで始める')+'</section>' + v.html;
+    const a0 = v.after; v.after = ()=>{ if(a0) a0(); const b = $('#fsLoadAthlete'); if(b) b.addEventListener('click', fsLoadAthlete); };
+  }
+  return v; };
+/* 起動直後の最初の描画（render(false) はこの節より前で走る）にも入口を出すため、最後に一度描き直す */
+try{ if(db.ready) render(false); }catch(e){}
 </script>
 <script>
 /* ネット版／ファイル版の目印（GitHub Pagesで開いたら「ネット版」） */

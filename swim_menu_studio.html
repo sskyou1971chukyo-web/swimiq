@@ -5036,10 +5036,12 @@ function buildPrintPage(kind){
     idx.forEach(i => pages.push({html:pageHeadHtml('予定と答え合わせ', M.panels[i].team, panelPool(M.panels[i]), panelStart(M, M.panels[i])) + planTableHtml(i, true) + '<p class="pvnote">予定タイムは基準ペースからの見込みです。練習後に実際のタイムと、選手が感じたきつさ（RPE：0〜10）を書き入れて比べてください。</p>', n:1}));
   } else {
     const dryP = (typeof dryPrintHtml === 'function') ? dryPrintHtml() : '';
+    // ドライランドがある日は、水中メニューの枠（広め）とドライランドの枠（狭め）を横並びにする（およそ2：1）
+    const frames = swim => dryP ? '<div class="pp-frames"><div class="pp-swimF">' + swim + '</div>' + dryP + '</div>' : swim;
     const per = [1,2,3].includes(+S.settings.printPerSheet) ? +S.settings.printPerSheet : 2;
     if(idx.length === 1 && per > 1){
       // メニューが1つのときは、同じメニューを1枚に2つ・3つ並べる（切り取って配れるよう、それぞれに見出しを付ける）
-      const one = '<td>' + pageHeadHtml('', M.panels[idx[0]].team, panelPool(M.panels[idx[0]]), panelStart(M, M.panels[idx[0]])) + colHtml(tots[idx[0]], panelLabel(M.panels[idx[0]]), M.panels[idx[0]].memo) + dryP + '</td>';
+      const one = '<td>' + pageHeadHtml('', M.panels[idx[0]].team, panelPool(M.panels[idx[0]]), panelStart(M, M.panels[idx[0]])) + frames(colHtml(tots[idx[0]], panelLabel(M.panels[idx[0]]), M.panels[idx[0]].memo)) + '</td>';
       pages.push({html:'<table class="pp-colsT cut"><tr>' + Array(per).fill(one).join('') + '</tr></table>', n:per, copy:true});
     } else for(let k = 0; k < idx.length; k += per){
       const chunk = idx.slice(k, k + per);
@@ -5048,11 +5050,10 @@ function buildPrintPage(kind){
       const cuni = cpools.every(x => x === cpools[0]);
       const cstarts = chunk.map(i => panelStart(M, M.panels[i]));
       const suni = cstarts.every(x => fmtClock(x) === fmtClock(cstarts[0]));
-      pages.push({html:pageHeadHtml(sub, M.panels[chunk[0]].team, cuni ? cpools[0] : '', suni ? cstarts[0] : '') + '<table class="pp-colsT gap"><tr>' + chunk.map((i, k) => '<td>' + colHtml(tots[i], panelLabel(M.panels[i]), M.panels[i].memo, cuni ? '' : cpools[k], suni ? '' : cstarts[k]) + '</td>').join('') + '</tr></table>', n:chunk.length});
+      pages.push({html:pageHeadHtml(sub, M.panels[chunk[0]].team, cuni ? cpools[0] : '', suni ? cstarts[0] : '') + frames('<table class="pp-colsT gap"><tr>' + chunk.map((i, k) => '<td>' + colHtml(tots[i], panelLabel(M.panels[i]), M.panels[i].memo, cuni ? '' : cpools[k], suni ? '' : cstarts[k]) + '</td>').join('') + '</tr></table>'), n:chunk.length});
     }
-    if(dryP && pages.length && !pages[0].copy) pages[pages.length - 1].html += dryP;
   }
-  const landscape = kind === 'plan' || kind === 'compare' || pages.some(p => p.n > 1);
+  const landscape = kind === 'plan' || kind === 'compare' || pages.some(p => p.n > 1) || (kind !== 'plan' && kind !== 'compare' && typeof dryPrintHtml === 'function' && !!dryPrintHtml());
   const W = landscape ? 1062 : 733, H = landscape ? 733 : 1062;
   $('pageStyle').textContent = '@media print{@page{size:A4 ' + (landscape ? 'landscape' : 'portrait') + ';margin:8mm}}';
   const box = $('printPage');
@@ -11405,33 +11406,51 @@ document.addEventListener('DOMContentLoaded', init);
 </script>
 <script>
 /* ===== ドライランド（陸上トレーニング） =====
-   種目を登録しておき（S.dryLib）、その日のメニューに乗せる（M.dry）。
-   メニューに乗せるときは写しを入れるので、あとで登録を直しても過去のメニューは変わらない。 */
+   メニューを登録しておき（S.dryLib。名前・内容・回数・セット数＋分類・時間・メモ）、
+   その日のメニューに乗せる（M.dry）。画面では水中メニューの枠の横に狭めの枠で並び、
+   印刷（A4横）でも水中枠（広め）とドライランド枠（狭め）が横並びになる。
+   メニューに乗せるときは写しを入れるので、あとで登録を直しても過去のメニューは変わらない。
+   旧形式（回数・セットを amount にまとめた登録）もそのまま表示・印刷できる。 */
 (function(){
   'use strict';
   var CATS = ['ウォームアップ', '柔軟・ストレッチ', '体幹', '筋力', 'プライオメトリクス', 'チューブ', '有酸素', 'クールダウン', 'その他'];
   var editId = null;
 
   var st = document.createElement('style');
-  st.textContent = '#dryRow{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin:8px 0 2px}' +
-    '#dryRow .dryLabel{font-weight:700;font-size:13px;color:var(--muted)}' +
-    '#dryRow .drySum{font-size:13px;color:var(--muted)}' +
-    '.dryChip{display:inline-flex;align-items:center;gap:2px;background:#eef6ee;border:1px solid #b9d8b9;border-radius:999px;padding:3px 6px 3px 10px;font-size:13px}' +
-    '.dryChip .dryDel{border:none;background:none;cursor:pointer;color:#c0392b;font-size:15px;line-height:1;padding:2px 4px}' +
+  st.textContent = '#dryFrame{flex:0 1 360px;min-width:260px;background:#fff;border:2.5px solid #c8102e;border-radius:14px;padding:12px 14px}' +
+    '@media (max-width:1100px){#dryFrame{width:100%;flex:none}}' +
+    '.dryFttl{font-size:19px;font-weight:800;color:#c8102e;border-bottom:2.5px solid #c8102e;padding-bottom:5px;margin-bottom:6px;display:flex;justify-content:space-between;align-items:baseline;gap:8px}' +
+    '.dryFsum{font-size:13px;color:var(--muted);font-weight:700;text-align:right}' +
+    '.dryFitem{padding:7px 0;border-bottom:1px dashed var(--line)}' +
+    '.dryFitem:last-child{border-bottom:none}' +
+    '.dryFname{font-size:17px;font-weight:800;display:flex;justify-content:space-between;align-items:center;gap:6px}' +
+    '.dryFname .dryDel{border:none;background:none;cursor:pointer;color:#c0392b;font-size:17px;line-height:1;padding:2px 4px;flex:none}' +
+    '.dryFmeta{color:#c8102e;font-weight:800;font-size:14px}' +
+    '.dryFbody{white-space:pre-line;font-size:14.5px;line-height:1.55}' +
+    '.dryFempty{color:var(--muted);font-size:14px;padding:4px 0}' +
+    '#dryOpen{width:100%;margin-top:10px;font-weight:800}' +
     '#dryOv h3{margin:16px 0 6px;font-size:16px;border-bottom:1px solid var(--line);padding-bottom:4px}' +
     '#dryOv .dryNote{font-size:13px;color:var(--muted);margin:4px 0}' +
     '#dryDay .dRow,#dryLibList .lRow{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:6px 0;border-bottom:1px dashed var(--line)}' +
     '#dryDay .dName{font-weight:700;min-width:8em}' +
-    '#dryDay input.dAmt{width:12em}#dryDay input.dMin{width:4em}#dryDay input.dMemo{flex:1;min-width:8em}' +
+    '#dryDay .dBody{flex-basis:100%;white-space:pre-line;font-size:14px;color:var(--muted)}' +
+    '#dryDay input.dReps{width:8em}#dryDay input.dSets{width:8em}#dryDay input.dMin{width:4em}#dryDay input.dMemo{flex:1;min-width:8em}' +
+    '#dryLibList .lBody{white-space:pre-line;font-size:13.5px;color:var(--muted)}' +
     '#dryLibList .lCat{font-weight:700;margin:10px 0 2px;color:var(--muted);font-size:13px}' +
     '#dryLibList .lRow label{flex:1;display:flex;gap:8px;align-items:center;cursor:pointer}' +
     '#dryForm{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end}' +
-    '#dryForm input,#dryForm select{font:inherit}' +
-    '.pp-dry{margin-top:.6em;border-top:2px solid #000;padding-top:.3em}' +
-    '.pp-dry .dh{font-weight:700;display:flex;justify-content:space-between;gap:1em}' +
-    '.pp-dry .dr{display:flex;gap:.6em;padding:.1em 0}' +
-    '.pp-dry .dr .a{width:3.2em;text-align:right;flex:none}' +
-    '.pp-dry .dr .c{flex:1}';
+    '#dryForm input,#dryForm select,#dryForm textarea{font:inherit}' +
+    '#dryForm .dfBodyWrap{flex-basis:100%}' +
+    '#dryForm textarea{width:100%;box-sizing:border-box}' +
+    '.pp-frames{display:flex;gap:12px;align-items:flex-start}' +
+    '.pp-swimF{flex:2;min-width:0}' +
+    '.pp-dryF{flex:1;min-width:0;border:2px solid #000;border-radius:6px;padding:8px 10px}' +
+    '.pp-dryF .dh{font-weight:800;border-bottom:1.5px solid #000;padding-bottom:3px;margin-bottom:5px}' +
+    '.pp-dryF .dn{font-weight:800;margin-top:.45em}' +
+    '.pp-dryF .dn:first-of-type{margin-top:0}' +
+    '.pp-dryF .dm{font-weight:700;color:#b81c22;font-size:.85em}' +
+    '.pp-dryF .db{white-space:pre-line;font-size:.92em;line-height:1.5}' +
+    '.pp-dryF .dmin{font-size:.85em;color:#444}';
   document.head.appendChild(st);
 
   function e(s){ return String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
@@ -11447,7 +11466,8 @@ document.addEventListener('DOMContentLoaded', init);
   }
   function hasDry(){ return !!(typeof M !== 'undefined' && M && M.dry && (M.dry.items || []).length); }
   function totalMin(){ return hasDry() ? M.dry.items.reduce(function(a, x){ return a + (+x.min > 0 ? +x.min : 0); }, 0) : 0; }
-  function itemText(x){ return x.name + (x.amount ? '　' + x.amount : '') + (x.memo ? '（' + x.memo + '）' : ''); }
+  function metaText(x){ var m = [x.reps, x.sets].filter(Boolean).join(' × '); return m || x.amount || ''; }
+  function itemText(x){ var m = metaText(x); return x.name + (m ? '　' + m : '') + (x.memo ? '（' + x.memo + '）' : ''); }
 
   /* 時刻：水泳の後なら一番遅く終わる列の終了から、前なら開始時刻までに終わるように */
   function timeRange(){
@@ -11474,12 +11494,23 @@ document.addEventListener('DOMContentLoaded', init);
 
   window.dryPrintHtml = function(){
     if(!hasDry()) return '';
-    return '<div class="pp-dry"><div class="dh"><span>' + e(headText()) + '</span></div>' +
-      M.dry.items.map(function(x){ return '<div class="dr"><div class="a">' + (+x.min > 0 ? e(x.min) + '分' : '') + '</div><div class="c">' + e(itemText(x)) + '</div></div>'; }).join('') + '</div>';
+    return '<div class="pp-dryF"><div class="dh">' + e(headText()) + '</div>' +
+      M.dry.items.map(function(x){
+        var m = metaText(x);
+        return '<div class="dn">' + e(x.name) + '</div>' +
+          (m ? '<div class="dm">' + e(m) + '</div>' : '') +
+          (x.body ? '<div class="db">' + e(x.body) + '</div>' : '') +
+          ((+x.min > 0 || x.memo) ? '<div class="dmin">' + e([+x.min > 0 ? x.min + '分' : '', x.memo || ''].filter(Boolean).join('　')) + '</div>' : '');
+      }).join('') + '</div>';
   };
   window.dryPlainLines = function(){
     if(!hasDry()) return [];
-    return ['■' + headText()].concat(M.dry.items.map(function(x){ return (+x.min > 0 ? x.min + '分　' : '') + itemText(x); }));
+    var out = ['■' + headText()];
+    M.dry.items.forEach(function(x){
+      out.push((+x.min > 0 ? x.min + '分　' : '') + itemText(x));
+      if(x.body) String(x.body).split('\n').forEach(function(l){ if(l.trim()) out.push('　' + l.trim()); });
+    });
+    return out;
   };
   window.dryMerge = function(list){
     if(!Array.isArray(list)) return false;
@@ -11488,20 +11519,20 @@ document.addEventListener('DOMContentLoaded', init);
     return ch;
   };
 
-  /* ---------- メニュー画面の帯 ---------- */
+  /* ---------- メニュー画面の枠（水中メニューの横、狭め） ---------- */
   function buildRow(){
-    if(gid('dryRow')) return;
-    var after = gid('attRow') || gid('planStrip');
-    if(!after) return;
-    var row = document.createElement('div');
-    row.id = 'dryRow';
-    row.setAttribute('role', 'group');
-    row.setAttribute('aria-label', 'この日のドライランド');
-    row.innerHTML = '<span class="dryLabel">ドライランド</span><span id="dryChips"></span><span id="drySum" class="drySum" aria-live="polite"></span>' +
-      '<button type="button" class="btn small" id="dryOpen">＋ ドライランドを入れる・直す</button>';
-    after.parentNode.insertBefore(row, after.nextSibling);
+    if(gid('dryFrame')) return;
+    var wrap = gid('menuWrap'), panels = gid('panels');
+    if(!wrap || !panels) return;
+    var fr = document.createElement('aside');
+    fr.id = 'dryFrame';
+    fr.setAttribute('aria-label', 'この日のドライランド');
+    fr.innerHTML = '<div class="dryFttl"><span>ドライランド</span><span id="drySum" class="dryFsum" aria-live="polite"></span></div>' +
+      '<div id="dryItems"></div>' +
+      '<button type="button" class="btn red" id="dryOpen">＋ ドライランドを入れる・直す</button>';
+    wrap.insertBefore(fr, panels.nextSibling);
     gid('dryOpen').addEventListener('click', openDlg);
-    gid('dryChips').addEventListener('click', function(ev){
+    gid('dryItems').addEventListener('click', function(ev){
       var b = ev.target.closest('[data-dry-del]'); if(!b) return;
       var d = day(); d.items = d.items.filter(function(x){ return x.uid !== b.dataset.dryDel; });
       commitMenu(); renderRow(); toast('ドライランドから外しました');
@@ -11509,13 +11540,17 @@ document.addEventListener('DOMContentLoaded', init);
   }
   function renderRow(){
     buildRow();
-    var box = gid('dryChips'); if(!box) return;
+    var box = gid('dryItems'); if(!box) return;
     var items = hasDry() ? M.dry.items : [];
-    box.innerHTML = items.map(function(x){
-      return '<span class="dryChip">' + e(x.name) + (+x.min > 0 ? '　' + e(x.min) + '分' : '') +
-        '<button type="button" class="dryDel" data-dry-del="' + e(x.uid) + '" aria-label="' + e(x.name) + 'を外す">×</button></span>';
-    }).join('');
-    gid('drySum').textContent = items.length ? headText().replace(/^ドライランド/, '') : 'まだ入っていません';
+    box.innerHTML = items.length ? items.map(function(x){
+      var m = metaText(x);
+      return '<div class="dryFitem"><div class="dryFname"><span>' + e(x.name) + '</span>' +
+        '<button type="button" class="dryDel" data-dry-del="' + e(x.uid) + '" aria-label="' + e(x.name) + 'を外す">×</button></div>' +
+        (m ? '<div class="dryFmeta">' + e(m) + (+x.min > 0 ? '　' + e(x.min) + '分' : '') + '</div>' : (+x.min > 0 ? '<div class="dryFmeta">' + e(x.min) + '分</div>' : '')) +
+        (x.body ? '<div class="dryFbody">' + e(x.body) + '</div>' : '') +
+        (x.memo ? '<div class="dryFbody" style="color:var(--muted)">' + e(x.memo) + '</div>' : '') + '</div>';
+    }).join('') : '<div class="dryFempty">まだ入っていません。下のボタンから登録したメニューを呼び出せます。</div>';
+    gid('drySum').textContent = items.length ? headText().replace(/^ドライランド/, '') : '';
   }
 
   /* ---------- 入れる・直す画面 ---------- */
@@ -11529,15 +11564,17 @@ document.addEventListener('DOMContentLoaded', init);
       '<label class="fld">行う時間<select id="dryPos"><option value="after">水泳の後</option><option value="before">水泳の前</option></select></label>' +
       '<p class="dryNote" id="dryTime" aria-live="polite"></p>' +
       '<div id="dryDay"></div>' +
-      '<h3>登録した種目から選ぶ</h3>' +
-      '<p class="dryNote">入れたい種目に印を付けて、下の「選んだ種目を入れる」を押します。</p>' +
+      '<h3>登録したメニューから選ぶ</h3>' +
+      '<p class="dryNote">入れたいメニューに印を付けて、下の「選んだメニューを入れる」を押します。</p>' +
       '<div id="dryLibList"></div>' +
-      '<div class="foot" style="justify-content:flex-start"><button class="btn primary" type="button" id="dryAdd">選んだ種目を入れる</button></div>' +
-      '<h3 id="dryFormH">新しく種目を登録する</h3>' +
+      '<div class="foot" style="justify-content:flex-start"><button class="btn primary" type="button" id="dryAdd">選んだメニューを入れる</button></div>' +
+      '<h3 id="dryFormH">新しくメニューを登録する</h3>' +
       '<div id="dryForm">' +
-        '<label class="fld">種目名<input type="text" id="dfName" placeholder="例：プランク"></label>' +
+        '<label class="fld" style="flex:1;min-width:14em">メニュー名<input type="text" id="dfName" placeholder="例：体幹サーキット"></label>' +
+        '<label class="fld dfBodyWrap">内容<textarea id="dfBody" rows="3" placeholder="例：プランク&#10;サイドプランク左右&#10;バードドッグ"></textarea></label>' +
+        '<label class="fld">回数<input type="text" id="dfReps" placeholder="例：各40秒"></label>' +
+        '<label class="fld">セット数<input type="text" id="dfSets" placeholder="例：3セット"></label>' +
         '<label class="fld">分類<select id="dfCat">' + CATS.map(function(c){ return '<option>' + c + '</option>'; }).join('') + '</select></label>' +
-        '<label class="fld">回数・セット<input type="text" id="dfAmt" placeholder="例：30秒×3セット"></label>' +
         '<label class="fld">時間（分）<input type="number" id="dfMin" min="0" step="1" inputmode="numeric" style="width:6em" placeholder="5"></label>' +
         '<label class="fld" style="flex:1;min-width:12em">メモ<input type="text" id="dfMemo" placeholder="例：腰が反らないように"></label>' +
         '<button class="btn primary" type="button" id="dfSave">登録する</button>' +
@@ -11556,7 +11593,8 @@ document.addEventListener('DOMContentLoaded', init);
     gid('dryDay').addEventListener('input', function(ev){
       var r = ev.target.closest('[data-uid]'); if(!r) return;
       var x = day().items.find(function(y){ return y.uid === r.dataset.uid; }); if(!x) return;
-      if(ev.target.classList.contains('dAmt')) x.amount = ev.target.value;
+      if(ev.target.classList.contains('dReps')){ x.reps = ev.target.value; x.amount = metaText(x); }
+      if(ev.target.classList.contains('dSets')){ x.sets = ev.target.value; x.amount = metaText(x); }
       if(ev.target.classList.contains('dMin')) x.min = Math.max(0, parseInt(ev.target.value, 10) || 0);
       if(ev.target.classList.contains('dMemo')) x.memo = ev.target.value;
       commitMenu(); renderTime();
@@ -11578,7 +11616,9 @@ document.addEventListener('DOMContentLoaded', init);
       var x = lib().find(function(y){ return y.id === b.dataset.id; }); if(!x) return;
       if(b.dataset.lact === 'edit'){
         editId = x.id;
-        gid('dfName').value = x.name; gid('dfCat').value = x.cat || 'その他'; gid('dfAmt').value = x.amount || '';
+        gid('dfName').value = x.name; gid('dfCat').value = x.cat || 'その他';
+        gid('dfBody').value = x.body || '';
+        gid('dfReps').value = x.reps || (!x.sets ? x.amount || '' : ''); gid('dfSets').value = x.sets || '';
         gid('dfMin').value = x.min || ''; gid('dfMemo').value = x.memo || '';
         gid('dfSave').textContent = '直した内容で登録する'; gid('dfCancel').classList.remove('hidden');
         gid('dryFormH').textContent = '「' + x.name + '」を直す';
@@ -11600,24 +11640,28 @@ document.addEventListener('DOMContentLoaded', init);
     gid('dryDay').innerHTML = d.items.length ? d.items.map(function(x, i){
       return '<div class="dRow" data-uid="' + e(x.uid) + '" role="group" aria-label="' + (i + 1) + '番目 ' + e(x.name) + '">' +
         '<span class="dName">' + (i + 1) + '．' + e(x.name) + '</span>' +
-        '<label>回数・セット <input class="dAmt" type="text" value="' + e(x.amount || '') + '"></label>' +
+        (x.body ? '<div class="dBody">' + e(x.body) + '</div>' : '') +
+        '<label>回数 <input class="dReps" type="text" value="' + e(x.reps || (!x.sets ? x.amount || '' : '')) + '"></label>' +
+        '<label>セット数 <input class="dSets" type="text" value="' + e(x.sets || '') + '"></label>' +
         '<label><input class="dMin" type="number" min="0" inputmode="numeric" value="' + e(x.min || '') + '"> 分</label>' +
         '<label style="flex:1;display:flex;gap:4px;align-items:center">メモ <input class="dMemo" type="text" value="' + e(x.memo || '') + '"></label>' +
         '<button type="button" class="btn small" data-act="up" aria-label="' + e(x.name) + 'を上へ">上へ</button>' +
         '<button type="button" class="btn small" data-act="down" aria-label="' + e(x.name) + 'を下へ">下へ</button>' +
         '<button type="button" class="btn small" data-act="del" aria-label="' + e(x.name) + 'を外す">外す</button></div>';
-    }).join('') : '<p class="dryNote">まだ入っていません。下の登録した種目から選んでください。</p>';
+    }).join('') : '<p class="dryNote">まだ入っていません。下の登録したメニューから選んでください。</p>';
     renderTime();
   }
   function renderLib(){
     var L = lib();
-    if(!L.length){ gid('dryLibList').innerHTML = '<p class="dryNote">まだ種目が登録されていません。いちばん下で登録してください。</p>'; return; }
+    if(!L.length){ gid('dryLibList').innerHTML = '<p class="dryNote">まだメニューが登録されていません。いちばん下で登録してください。</p>'; return; }
     var cats = CATS.concat(L.map(function(x){ return x.cat; }).filter(function(c){ return c && CATS.indexOf(c) < 0; }));
     gid('dryLibList').innerHTML = cats.filter(function(c, i){ return cats.indexOf(c) === i; }).map(function(c){
       var xs = L.filter(function(x){ return (x.cat || 'その他') === c; }); if(!xs.length) return '';
       return '<div class="lCat">' + e(c) + '</div>' + xs.map(function(x){
+        var m = metaText(x);
         return '<div class="lRow"><label><input type="checkbox" data-pick="' + e(x.id) + '"> <span><b>' + e(x.name) + '</b>' +
-          (x.amount ? '　' + e(x.amount) : '') + (+x.min > 0 ? '　' + e(x.min) + '分' : '') + (x.memo ? '　<span class="muted">' + e(x.memo) + '</span>' : '') + '</span></label>' +
+          (m ? '　' + e(m) : '') + (+x.min > 0 ? '　' + e(x.min) + '分' : '') + (x.memo ? '　<span class="muted">' + e(x.memo) + '</span>' : '') +
+          (x.body ? '<div class="lBody">' + e(x.body) + '</div>' : '') + '</span></label>' +
           '<button type="button" class="btn small" data-lact="edit" data-id="' + e(x.id) + '" aria-label="' + e(x.name) + 'の登録を直す">直す</button>' +
           '<button type="button" class="btn small ghost" data-lact="rm" data-id="' + e(x.id) + '" aria-label="' + e(x.name) + 'の登録を消す">消す</button></div>';
       }).join('');
@@ -11625,26 +11669,27 @@ document.addEventListener('DOMContentLoaded', init);
   }
   function addChecked(){
     var picks = Array.prototype.slice.call(gid('dryLibList').querySelectorAll('input[data-pick]:checked'));
-    if(!picks.length){ toast('入れたい種目に印を付けてください'); return; }
+    if(!picks.length){ toast('入れたいメニューに印を付けてください'); return; }
     var d = day();
     picks.forEach(function(cb){
       var x = lib().find(function(y){ return y.id === cb.dataset.pick; }); if(!x) return;
-      d.items.push({uid:newId(), libId:x.id, name:x.name, cat:x.cat, amount:x.amount || '', min:+x.min || 0, memo:x.memo || ''});
+      d.items.push({uid:newId(), libId:x.id, name:x.name, cat:x.cat, body:x.body || '', reps:x.reps || '', sets:x.sets || '', amount:x.amount || '', min:+x.min || 0, memo:x.memo || ''});
       cb.checked = false;
     });
     commitMenu(); renderDay(); renderRow();
-    toast(picks.length + '種目を入れました');
+    toast(picks.length + 'メニューを入れました');
   }
   function resetForm(){
     editId = null;
-    ['dfName','dfAmt','dfMin','dfMemo'].forEach(function(k){ gid(k).value = ''; });
+    ['dfName','dfBody','dfReps','dfSets','dfMin','dfMemo'].forEach(function(k){ gid(k).value = ''; });
     gid('dfSave').textContent = '登録する'; gid('dfCancel').classList.add('hidden');
-    gid('dryFormH').textContent = '新しく種目を登録する';
+    gid('dryFormH').textContent = '新しくメニューを登録する';
   }
   function saveForm(){
     var name = gid('dfName').value.trim();
-    if(!name){ toast('種目名を入れてください'); gid('dfName').focus(); return; }
-    var rec = {name:name, cat:gid('dfCat').value, amount:gid('dfAmt').value.trim(), min:Math.max(0, parseInt(gid('dfMin').value, 10) || 0), memo:gid('dfMemo').value.trim()};
+    if(!name){ toast('メニュー名を入れてください'); gid('dfName').focus(); return; }
+    var rec = {name:name, cat:gid('dfCat').value, body:gid('dfBody').value.trim(), reps:gid('dfReps').value.trim(), sets:gid('dfSets').value.trim(), min:Math.max(0, parseInt(gid('dfMin').value, 10) || 0), memo:gid('dfMemo').value.trim()};
+    rec.amount = [rec.reps, rec.sets].filter(Boolean).join(' × ');
     if(editId){
       var x = lib().find(function(y){ return y.id === editId; });
       if(x) Object.assign(x, rec);

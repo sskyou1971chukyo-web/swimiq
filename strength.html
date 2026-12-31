@@ -415,7 +415,7 @@ const D = {"REFS":{"hpsc2026":"日本スポーツ振興センター ハイパフ
 const EX = D.EX, EXMAP = Object.fromEntries(EX.map(e=>[e.id,e]));
 const REFS = D.REFS, REF_KIND = D.REF_KIND, REF_URL = D.REF_URL, REF_NOTE = D.REF_NOTE, REF_WARN = D.REF_WARN, EVID = D.EVID, REF_ORDER = D.REF_ORDER;
 const CATS = D.CATS, PARTS = D.PARTS, PLACES = D.PLACES, STROKE_LABEL = D.STROKE_LABEL, BODY_VIEWS = D.BODY_VIEWS, BODY_MAP = D.BODY_MAP;
-const APP_VER = '2026-12-31 記録の実施日を直せる';
+const APP_VER = '2026-12-31 種目ごとに実施日を直せる';
 const SYNC_URL = D.SYNC_URL;
 const LV_STAR = {direct:'⭐⭐⭐', related:'⭐⭐', none:'⭐'}, LV_N = {direct:3, related:2, none:1};
 const LV_LABEL = {direct:'この種目を調べた論文あり', related:'関連する研究または書籍', none:'伝統的な練習（論文は未確認）'};
@@ -631,9 +631,32 @@ const PAIN_PARTS = [['shoulder','肩',true],['elbow','肘',true],['wrist','手�
 function painTxt(r){ if(r.pain==null || r.pain==='') return ''; const pp = PAIN_PARTS.find(x=>x[0]===r.painPart); return '痛み '+PAIN_VRS[Number(r.pain)]+(pp ? '（'+(pp[2] && r.painSide ? {L:'左',R:'右',B:'両'}[r.painSide]||'' : '')+pp[1]+'）' : ''); }
 function noteFull(r){ return [painTxt(r), r.note||''].filter(Boolean).join('　'); }
 let sh = null;
-function openRow(k, rid){ const d = day(k); const r = d.rows.find(x=>x.rid===rid); if(!r) return; if(d.finished){ say('終えるを取り消すと直せます'); return; }
-  sh = {k, rid, orig:JSON.stringify(r), last:document.activeElement}; drawSheet(); $('#sheet').hidden = false; document.body.classList.add('lock'); $('#shT').focus(); }
+function openRow(k, rid){ const d = day(k); const r = d.rows.find(x=>x.rid===rid); if(!r) return;
+  /* 終えた日は重さや回数は直せないが、この種目の実施日だけは移せるようにする */
+  sh = {k, rid, orig:JSON.stringify(r), last:document.activeElement, locked:!!d.finished}; drawSheet(); $('#sheet').hidden = false; document.body.classList.add('lock'); $('#shT').focus(); }
+function rowMoveHTML(k, r){ const e = EXMAP[r.exId];
+  return '<details class="more" style="margin-top:14px"><summary>この種目の実施日を直す</summary><div class="inner">'+
+    '<p class="sub" style="margin-top:0">「'+esc(shortName(e))+'」の記録だけを、別の日に移します。体重・睡眠・疲れは動きません。一覧や集計、コーチへの送信にも新しい日付で反映されます。</p>'+
+    '<label class="f" for="shMoveDate">正しい実施日</label><input type="date" class="txt crdate" id="shMoveDate" max="'+today()+'" value="'+k+'">'+
+    '<button type="button" class="cta" id="shMoveBtn" style="margin-top:10px">この種目をこの日に移す</button></div></details>'; }
+function bindRowMove(k, r){ const b = $('#shMoveBtn'); if(!b) return;
+  b.addEventListener('click',()=>{ const v = $('#shMoveDate').value;
+    if(!v || v===k){ say('正しい実施日を選んでください'); return; }
+    if(v>today()){ say('先の日付には直せません'); return; }
+    const t = db.days[v];
+    if(t && t.rows.some(x=>x.exId===r.exId && x.rid!==r.rid) &&
+      !confirm(md(v)+'には同じ種目「'+shortName(EXMAP[r.exId])+'」の記録があります。\\n移すと、その日に2つ並び、合計に両方入ります。移しますか？')) return;
+    if(t && t.rows.length && !t.finished &&
+      !confirm(md(v)+'はまだ終えていない日です。\\n移した種目は、その日を終えたときに集計とコーチへの送信に入ります。移しますか？')) return;
+    $('#sheet').hidden = true; $('#sheet').innerHTML = ''; document.body.classList.remove('lock'); sh = null;
+    moveRow(k, r.rid, v); }); }
 function drawSheet(){ const d = day(sh.k); const r = d.rows.find(x=>x.rid===sh.rid); const e = EXMAP[r.exId]; const bw = bwEx(e); const add = rowLoad(r, sh.k);
+  if(sh.locked){ $('#sheet').innerHTML = '<div class="sheetin"><h2 id="shT" tabindex="-1">'+esc(shortName(e))+'</h2>'+
+    '<p class="sub" style="margin-top:0">'+md(sh.k)+'　'+esc(rowTxt(r))+(noteFull(r)?'　'+esc(noteFull(r)):'')+'</p>'+
+    '<p class="sub">この日は終えているので、重さや回数は直せません。実施日が違っていたら、この種目だけ別の日に移せます。</p>'+
+    rowMoveHTML(sh.k, r)+
+    '<div class="stack" style="margin-top:16px"><button type="button" class="cta" id="shOk">閉じる</button></div></div>';
+    bindRowMove(sh.k, r); $('#shOk').addEventListener('click', closeSheet); return; }
   const last = lastOf(r.exId, sh.k); const best = bestOf(r.exId, sh.k); const per = r.setList && r.setList.length;
   const stp = (id, label, val, step, unit, min)=>'<label class="f" for="'+id+'">'+label+'</label><div class="stepper"><button type="button" data-sstep="'+id+'" data-d="'+(-step)+'" aria-label="'+label+'を減らす">−</button><input type="number" id="'+id+'" step="'+step+'" min="'+min+'" inputmode="decimal" value="'+val+'"><button type="button" data-sstep="'+id+'" data-d="'+step+'" aria-label="'+label+'を増やす">＋</button></div>'+(unit?'<span class="unit">'+unit+'</span>':'');
   $('#sheet').innerHTML = '<div class="sheetin"><h2 id="shT" tabindex="-1">'+esc(shortName(e))+'</h2>'+
@@ -649,6 +672,7 @@ function drawSheet(){ const d = day(sh.k); const r = d.rows.find(x=>x.rid===sh.r
     (r.pain!=null && r.pain!=='' && Number(r.pain)>0 ? '<div class="stack two" style="margin-top:6px"><label class="f" for="shPainPart" style="margin:0">部位<select id="shPainPart" class="txt"><option value="">選ぶ</option>'+PAIN_PARTS.map(x=>'<option value="'+x[0]+'"'+(r.painPart===x[0]?' selected':'')+'>'+x[1]+'</option>').join('')+'</select></label>'+
       ((PAIN_PARTS.find(x=>x[0]===r.painPart)||[])[2] ? '<label class="f" for="shPainSide" style="margin:0">左右<select id="shPainSide" class="txt"><option value="">選ぶ</option><option value="L"'+(r.painSide==='L'?' selected':'')+'>左</option><option value="R"'+(r.painSide==='R'?' selected':'')+'>右</option><option value="B"'+(r.painSide==='B'?' selected':'')+'>両方</option></select></label>' : '<span></span>')+'</div>' : '')+
     (Number(r.pain)>=2 ? '<div class="note bad" style="margin-top:8px">かなり痛む、または耐えられない痛みのときは、この種目を止めてコーチに伝えてください。この線引きはコーチの決めた仮の設定で、根拠の文献はありません。</div>' : '')+
+    rowMoveHTML(sh.k, r)+
     '<div class="stack two" style="margin-top:16px"><button type="button" class="cta" id="shOk">閉じる</button><button type="button" class="ghost" id="shUndo">開いたときに戻す</button></div>'+
     '<button type="button" class="link" id="shRemove" style="margin-top:8px">この種目を今日のメニューから外す</button></div>';
   const upd = ()=>{ if(!per){ r.kg = num($('#shKg').value)||0; r.reps = num($('#shReps').value)||0; r.sets = Math.max(1, num($('#shSets').value)||1); } else { r.setList.forEach((s,i)=>{ s.w = num($('#sw'+i).value)||0; s.r = num($('#sr'+i).value)||0; }); } const ns = $('#shNoteSel'); r.note = ns && ns.value!=='_free' ? ns.value : $('#shNote').value; r.touched = true; save(); };
@@ -656,7 +680,8 @@ function drawSheet(){ const d = day(sh.k); const r = d.rows.find(x=>x.rid===sh.r
     const pn = $('#shPain'); if(pn) pn.addEventListener('change',()=>{ r.pain = pn.value===''?null:Number(pn.value); if(r.pain==null || r.pain===0){ r.painPart = ''; r.painSide = ''; } r.touched = true; save(); drawSheet(); $('#shPain').focus(); });
     const pp = $('#shPainPart'); if(pp) pp.addEventListener('change',()=>{ r.painPart = pp.value; r.painSide = ''; save(); drawSheet(); const z = $('#shPainSide') || $('#shPainPart'); z.focus(); });
     const ps = $('#shPainSide'); if(ps) ps.addEventListener('change',()=>{ r.painSide = ps.value; save(); }); }
-  $('#sheet').querySelectorAll('input').forEach(i=>i.addEventListener('input', upd));
+  $('#sheet').querySelectorAll('input:not(#shMoveDate)').forEach(i=>i.addEventListener('input', upd));
+  bindRowMove(sh.k, r);
   $('#sheet').querySelectorAll('[data-sstep]').forEach(b=>b.addEventListener('click',()=>{ const i = $('#'+b.dataset.sstep); const v = (num(i.value)||0)+Number(b.dataset.d); i.value = Math.max(Number(i.min)||0, r1(v)); upd(); }));
   $('#sheet').querySelectorAll('[data-shst]').forEach(b=>b.addEventListener('click',()=>{ r.status = b.dataset.shst; r.touched = true; save(); drawSheet(); $('[data-shst="'+r.status+'"]').focus(); }));
   const pb = $('#shPer'); if(pb) pb.addEventListener('click',()=>{ r.setList = rowSets(r).map(s=>({w:s.w, r:s.r})); r.touched = true; save(); drawSheet(); $('#sw0').focus(); });
@@ -769,6 +794,33 @@ function moveDay(k, v){ const d = db.days[k]; if(!d || k===v) return false;
   delete db.days[k]; delete S.sent['D|'+me+'|'+k];
   if(db.undoRow && db.undoRow.k===k) db.undoRow.k = v;
   editDay = v===today() ? null : v; save(); say(md(k)+'の記録を'+md(v)+'に直しました'); render(true); syncNow(false); return true; }
+
+/* 種目1つだけ実施日を直す（2026-12-31）。調子（体重・睡眠・疲れ）は動かさない。
+   旧日付の行は取消で消し、新しい日付の行は通常の送信で送り直す（日ごとの移行と同じ方式）。
+   移り先に同じ種目があれば、画面側で確認してから2つ並べる（セットを混ぜないので記録は壊れない）。 */
+function moveRow(k, rid, v){ const d = db.days[k]; if(!d || !v || k===v || v>today()) return false;
+  const i = d.rows.findIndex(r=>r.rid===rid); if(i<0) return false;
+  const r = d.rows[i]; const wasFinished = d.finished;
+  const me = (db.me||'').trim(); const S = db.sync = db.sync||{sent:{}}; S.sent = S.sent||{}; S.cancels = S.cancels||[];
+  const cancels = []; const addCancel = uid=>{ if(!cancels.some(x=>x.uid===uid)) cancels.push({uid, kind:'取消', date:k, exId:r.exId, memo:'実施日を'+v+'に修正', raw:{movedTo:v}}); };
+  if(me && (wasFinished || r.byCoach)) addCancel('R|'+me+'|'+k+'|'+r.rid);
+  d.rows.splice(i,1);
+  /* 移行元が空になったら、練習としては終わっていない扱いに戻す（調子やプールだけの日を練習日にしない）。
+     スプレッドシートの練習の行も取消で消す。何も残らなければ日ごと消す */
+  if(!d.rows.length && wasFinished){ if(me) addCancel('S|'+me+'|'+k); d.finished = null; d.finByCoach = false; }
+  else if(d.finByCoach && !d.rows.every(x=>x.byCoach)) d.finByCoach = false;
+  if(!d.rows.length && !d.pre && !d.cool && !d.note && !d.purpose) delete db.days[k];
+  S.cancels = S.cancels.filter(x=>!cancels.some(c=>c.uid===x.uid)).concat(cancels);
+  const t = day(v); const targetWasEmpty = !t.rows.length && !t.finished;
+  if(r.byCoach) r.resendOnce = true;
+  if(!t.rows.some(x=>x.rid===r.rid)) t.rows.push(r);
+  /* 空の日へ「できた」種目を移したら、その日は終えた記録として集計に入れる。
+     すでに記録のある未終了の日は、他の種目まで終わったことにしないため終了扱いにしない */
+  if(targetWasEmpty && r.status==='done'){ t.finished = wasFinished || new Date().toISOString(); t.finByCoach = !!r.byCoach; if(!t.src) t.src = d.src||''; }
+  delete doneOpen[rid];
+  /* 元の日が空になって消えたら、表示も移り先へ移す（再描画で空の日が復活しないように） */
+  if(!db.days[k] && editDay===k) editDay = v===today() ? null : v;
+  save(); say(shortName(EXMAP[r.exId])+'を'+md(v)+'に移しました'); render(false); syncNow(false); return true; }
 
 /* ============ 種目 ============ */
 let pick = false; let exSel = db.exSel || 'fav';
@@ -3001,6 +3053,7 @@ joinPing();
 
 /* 更新のお知らせ：新しい版になったら最初の画面に説明を出す。更新のたびに APP_NEWS の先頭へ1件足す */
 const APP_NEWS = [
+   { v:'20261231b', date:'12月31日', items:[ '種目ごとに実施日を直せるようになりました。選手は種目の記録を開いて「この種目の実施日を直す」から、コーチは記録を入力する画面の種目ごとの「この種目の実施日を直す」から、その種目だけ別の日に移せます。一覧や集計にも新しい日付で反映されます' ] },
    { v:'20261231a', date:'12月31日', items:[ '記録の実施日を後から直せるようになりました。選手はその日のノートの「実施日を直す」から、コーチは記録を入力する画面の「実施日を直す」から移せます。一覧や集計、コーチへの送信にも新しい日付で反映されます', '新しい種目「ベンチプル」を追加しました（背中の引く種目です。種目の一覧と検索から選べます）' ] },
    { v:'20261230a', date:'12月30日', items:[ 'コーチが選手の記録を入力できるようになりました（選手の結果で名前を押し、いちばん上の「この選手の記録を入力する」から）。入力した記録は、選手のノートにも入ります' ] },
    { v:'20261208b', date:'12月8日', items:[ '種目の詳しい画面から、その種目そのものを消せるようにしました（コーチだけ）。消すときは必ず「この種目を消しますか？」と確認が出ます。消しても記録は残り、設定から元に戻せます' ] },
@@ -4422,16 +4475,22 @@ function crRid(){ return 'c_'+Date.now().toString(36)+Math.random().toString(36)
 function crBlank(n){ return Array.from({length:n||3}, ()=>({w:'', r:''})); }
 function crDayRows(n, k){ return (teamByName()[n]||[]).filter(x=>rowDate(x)===k); }
 function crFromSheet(x){ let raw = {}; try{ raw = JSON.parse(x['JSON']||'{}')||{}; }catch(e){} const sets = (raw.setList||raw.reps!=null) ? rowSets(raw).map(s=>({w:Number(s.w)>0?Number(s.w):'', r:s.r})) : crBlank(1);
-  return {rid:String(x['uid']).split('|').pop(), uid:String(x['uid']), exId:String(x['種目ID']||''), sets, note:raw.note||'', loaded:true}; }
+  return {rid:String(x['uid']).split('|').pop(), uid:String(x['uid']), exId:String(x['種目ID']||''), sets, note:raw.note||'', loaded:true, fromDate:rowDate(x)}; }
 /* その日の、すでにある記録を下書きに読み込む。まだ保存していない種目はそのまま残す */
 function crLoad(d, n){ const L = crDayRows(n, d.date); d.rows = L.filter(x=>String(x['種類'])==='記録' && CR_RE.test(String(x['uid']||'')) && EXMAP[String(x['種目ID']||'')]).map(crFromSheet).concat(d.rows.filter(r=>!r.loaded)); d.removed = []; d.undo = null;
   const c = L.find(x=>String(x['種類'])==='調子'); const bw = c && String(c['メモ']||'').match(/体重\s*([\d.]+)\s*kg/); const v = x=>x===''||x==null?'':String(x);
   d.cond = {bw:bw?bw[1]:'', sleep:c?v(c['睡眠h']):'', fat:c?v(c['疲れ']):''}; d.cond0 = JSON.stringify(d.cond); const dp = dayPurpose(L); d.purpose = dp.set?dp.p:''; }
 function crDraft(n){ db.crecs = db.crecs||{}; let d = db.crecs[n]; if(!d || (!d.moveFrom && !d.rows.some(r=>!r.loaded || r.edited) && !(d.removed||[]).length && JSON.stringify(d.cond)===d.cond0 && !d.pdirty)){ d = db.crecs[n] = {date:d&&d.keep?d.date:today(), keep:!!(d&&d.keep), condOpen:!!(d&&d.condOpen), rows:[], removed:[]}; crLoad(d, n); } return d; }
+/* 種目ごとの実施日変更：元の日付は uid からも読める（古い下書きには fromDate が無いため） */
+function crFromDate(r, d){ if(r.fromDate) return r.fromDate; const m = String(r.uid||'').match(/\|(\d{4}-\d{2}-\d{2})\|c_[^|]*$/); return m ? m[1] : (d ? d.date : ''); }
+function crEffDate(r, d){ return r.moveTo || d.date; }
 function crBwOf(d, n){ if(num(d.cond.bw)>0) return Number(d.cond.bw); const b = bwOn(n, d.date); return b ? b.w : 0; }
-function crCalc(r, d, n){ const e = EXMAP[r.exId]; const part = partEx(e); const add = bwEx(e) && !part ? crBwOf(d, n) : 0; const S = r.sets.filter(s=>Number(s.r)>0); let best = null; if(!part) S.forEach(s=>{ const v = e1rm((Number(s.w)||0)+add, s.r); if(v!=null && (best==null||v>best)) best = v; });
+function crCalc(r, d, n, date){ const e = EXMAP[r.exId]; const part = partEx(e); const kd = date || crEffDate(r, d);
+  /* 別の日へ移す種目は、移り先の日付時点の体重で計算する（調子は移さない） */
+  const bw = kd===d.date ? crBwOf(d, n) : ((bwOn(n, kd)||{}).w || 0);
+  const add = bwEx(e) && !part ? bw : 0; const S = r.sets.filter(s=>Number(s.r)>0); let best = null; if(!part) S.forEach(s=>{ const v = e1rm((Number(s.w)||0)+add, s.r); if(v!=null && (best==null||v>best)) best = v; });
   return {vol:r1(S.reduce((t,s)=>t+((Number(s.w)||0)+add)*Number(s.r),0)), best}; }
-function crInfo(r, d, n){ const c = crCalc(r, d, n); const e = EXMAP[r.exId]; const S = (rmSeries(n)[shortName(e)]||[]).filter(x=>x.k<d.date); const last = S[S.length-1]; return (c.best!=null?'推定1RM '+kg(c.best)+' kg　':'')+(last?'前回（'+md(last.k)+'）は '+last.sets+'、推定1RM '+kg(last.v)+' kg':'')+(bwEx(e)&&!partEx(e)&&!crBwOf(d,n)?'　体重の記録が無いので、体重の分は計算に入りません':''); }
+function crInfo(r, d, n){ const kd = crEffDate(r, d); const c = crCalc(r, d, n, kd); const e = EXMAP[r.exId]; const S = (rmSeries(n)[shortName(e)]||[]).filter(x=>x.k<kd); const last = S[S.length-1]; const bw = kd===d.date ? crBwOf(d,n) : ((bwOn(n,kd)||{}).w || 0); return (c.best!=null?'推定1RM '+kg(c.best)+' kg　':'')+(last?'前回（'+md(last.k)+'）は '+last.sets+'、推定1RM '+kg(last.v)+' kg':'')+(bwEx(e)&&!partEx(e)&&!bw?'　体重の記録が無いので、体重の分は計算に入りません':''); }
 function crRecent(n, d){ const out = []; (teamByName()[n]||[]).filter(x=>String(x['種類'])==='記録').sort((a,b)=>rowDate(a)<rowDate(b)?1:-1).forEach(x=>{ const id = String(x['種目ID']||''); const e = EXMAP[id]; if(e && !exGone(e) && !out.includes(id) && !d.rows.some(r=>r.exId===id)) out.push(id); }); return out.slice(0,6); }
 function crMenu(n, d){ return (db.sentMenus||[]).filter(m=>!m.cancel && (m.to||[]).includes(n) && (m.rows||[]).length && m.date && m.date<=d.date).sort((a,b)=>a.date<b.date?1:a.date>b.date?-1:(String(a.mid)<String(b.mid)?1:-1))[0]; }
 let crQ = '', crPart = '';
@@ -4443,6 +4502,12 @@ function crCard(r, i, d, n){ const e = EXMAP[r.exId]; const nm = shortName(e); r
   '<p class="sub" data-crinfo="'+i+'">'+esc(crInfo(r, d, n))+'</p>'+
   '<div class="crbtns"><button type="button" class="ghost sm" data-crsame="'+i+'">全部1セット目と同じ</button><button type="button" class="ghost sm" data-crplus="'+i+'" aria-label="'+esc(nm)+'のセットを足す">セットを足す</button><button type="button" class="ghost sm" data-crminus="'+i+'" aria-label="'+esc(nm)+'のセットを減らす"'+(r.sets.length<2?' disabled':'')+'>セットを減らす</button></div>'+
   '<label class="f">メモ（なくてもよい）<input type="text" class="txt" data-crnote="'+i+'" value="'+esc(r.note)+'"></label>'+
+  (r.loaded ? '<details class="more" style="margin:8px 0"'+(r.moveTo?' open':'')+'><summary>この種目の実施日を直す</summary><div class="inner">'+
+    '<p class="sub" style="margin-top:0">「'+esc(nm)+'」だけを別の日に移します。体重・睡眠・疲れは動きません。「保存する」を押すまで確定しません。</p>'+
+    (r.moveTo && r.moveTo!==crFromDate(r,d) ? '<p class="note" style="margin:0 0 8px"><b>保存すると'+md(crFromDate(r,d))+'から'+md(r.moveTo)+'に移ります。</b></p>' : '')+
+    '<label class="f" for="crRowDate'+i+'">正しい実施日</label><input type="date" class="txt crdate" id="crRowDate'+i+'" data-crrowdate="'+i+'" max="'+today()+'" value="'+crEffDate(r,d)+'">'+
+    '<div class="stack two" style="margin-top:10px"><button type="button" class="cta" data-crrowmove="'+i+'">この日に移す</button>'+
+    (r.moveTo ? '<button type="button" class="ghost" data-crrowback="'+i+'">元の日に戻す</button>' : '<span></span>')+'</div></div></details>' : '')+
   '<button type="button" class="link" data-crdel="'+i+'" aria-label="'+esc(nm)+'を外す">この種目を外す</button></section>'; }
 VIEWS.crec = cur=>{ if(!coachAllowed()) return coachLockView(); const n = cur.id||''; const names = teamNames(); const d = n ? crDraft(n) : null;
   const pickN = '<label class="f" for="crName" style="margin-top:0">選手</label><select class="txt" id="crName"><option value="">選んでください</option>'+(n&&!names.includes(n)?[n]:[]).concat(names).map(x=>'<option value="'+esc(x)+'"'+(x===n?' selected':'')+'>'+esc(x)+'</option>').join('')+'</select>';
@@ -4479,8 +4544,17 @@ function crBind(cur, d){ const n = cur.id||''; const redraw = sel=>{ save(); ren
   const mvB = $('#crMoveBtn'); if(mvB) mvB.addEventListener('click',()=>{ const v = $('#crMoveDate').value;
     if(!v || v===d.date){ say('正しい実施日を選んでください'); return; }
     if(v>today()){ say('先の日付には直せません'); return; }
-    d.moveFrom = d.date; d.date = v; d.keep = true; d.rows.forEach(r=>{ if(r.loaded) r.edited = true; });
+    d.moveFrom = d.date; d.date = v; d.keep = true; d.rows.forEach(r=>{ if(r.loaded){ r.edited = true; r.moveTo = ''; } });
     redraw('#crDate'); say(md(d.moveFrom)+'の記録を'+md(v)+'に直します。保存を押してください'); });
+  on('[data-crrowmove]','click',el=>{ const i = Number(el.dataset.crrowmove), r = d.rows[i]; const inp = document.querySelector('[data-crrowdate="'+i+'"]'); const v = inp && inp.value;
+    if(!v){ say('正しい実施日を選んでください'); return; }
+    if(v>today()){ say('先の日付には直せません'); return; }
+    const from = crFromDate(r, d);
+    if(v===from){ r.moveTo = ''; r.edited = true; redraw('#crh'+i); say(shortName(EXMAP[r.exId])+'は元の日付のままです'); return; }
+    const dup = crDayRows(n, v).some(x=>String(x['種類'])==='記録' && String(x['種目ID']||'')===r.exId && String(x.uid||'')!==r.uid);
+    if(dup && !confirm(md(v)+'には同じ種目「'+shortName(EXMAP[r.exId])+'」の記録があります。\\n保存すると、その日に2つ並び、合計に両方入ります。移しますか？')) return;
+    r.moveTo = v; r.edited = true; redraw('#crh'+i); say(shortName(EXMAP[r.exId])+'を'+md(v)+'に移します。保存を押してください'); });
+  on('[data-crrowback]','click',el=>{ const i = Number(el.dataset.crrowback), r = d.rows[i]; r.moveTo = ''; r.edited = true; redraw('#crh'+i); say(shortName(EXMAP[r.exId])+'の実施日を元に戻しました'); });
   on('[data-crw]','input',el=>{ const [i,j] = at(el.dataset.crw); d.rows[i].sets[j].w = el.value; d.rows[i].edited = true; save(); info(i); });
   on('[data-crr]','input',el=>{ const [i,j] = at(el.dataset.crr); d.rows[i].sets[j].r = el.value; d.rows[i].edited = true; save(); info(i); });
   on('[data-crnote]','input',el=>{ const r = d.rows[Number(el.dataset.crnote)]; r.note = el.value; r.edited = true; save(); });
@@ -4507,29 +4581,53 @@ async function crSave(n, d){ if(crBusy) return; if(!syncUrl()){ crErr('送り先
     const badW = used.find(s=>Number(s.w)<0) || (used.some(s=>Number(s.w)>0) && !bwEx(EXMAP[r.exId]) && used.find(s=>s.w==='')); if(badW){ crErr(nm+'の'+(badW.j+1)+'セット目の重さを入れてください', '[data-crw="'+i+'_'+badW.j+'"]'); return; }
     rows.push(Object.assign({}, r, {sets:used.map(s=>({w:Number(s.w)||0, r:Number(s.r)}))})); }
   const condCh = JSON.stringify(d.cond)!==d.cond0; if(!rows.length && !d.removed.length && !condCh){ crErr('まだ何も入っていません。やった種目を選んでください', '#crQ'); return; }
-  const own = crDayRows(n, d.date).filter(x=>String(x['種類'])==='記録' && !CR_RE.test(String(x['uid']||''))).map(x=>String(x['種目ID']||'')); const dup = rows.filter(r=>(!r.loaded || d.moveFrom) && own.includes(r.exId));
+  const eff = r=>crEffDate(r, d), from = r=>crFromDate(r, d);
+  if(rows.some(r=>eff(r)>today())){ crErr('先の日付には記録を入れられません', '#crDate'); return; }
+  const ownAt = x=>crDayRows(n, x).filter(y=>String(y['種類'])==='記録' && !CR_RE.test(String(y['uid']||''))).map(y=>String(y['種目ID']||''));
+  const dup = rows.filter(r=>(!r.loaded || eff(r)!==from(r)) && ownAt(eff(r)).includes(r.exId));
   if(dup.length && !confirm(dup.map(r=>shortName(EXMAP[r.exId])).join('、')+'は、選手が同じ日に自分で記録しています。\n保存すると二つとも残り、合計に両方入ります。保存しますか？')) return;
-  for(const r of rows){ if(r.loaded && !r.edited) continue; const b = crCalc(r, d, n).best; const S = (rmSeries(n)[shortName(EXMAP[r.exId])]||[]).filter(x=>x.k!==d.date).map(x=>x.v); const mx = S.length?Math.max(...S):null; if(b!=null && mx!=null && b>=mx*1.3 && b-mx>=10 && !confirm(shortName(EXMAP[r.exId])+'の推定1RMは '+kg(b)+' kg で、これまでの最高（'+kg(mx)+' kg）を大きく超えています。\n入力した数字で合っていますか？')) return; }
-  const k = d.date, rev = Date.now(), at = new Date(rev).toISOString(); d.evt = d.evt||('L|'+n+'|'+k+'|'+rev); const items = []; const logRows = []; let vol = 0;
-  rows.forEach(r=>{ const e = EXMAP[r.exId], c = crCalc(r, d, n); vol += c.vol; const raw = {rid:r.rid, exId:r.exId, kg:r.sets[0].w, reps:r.sets[0].r, sets:r.sets.length, setList:r.sets, status:'done', touched:true, note:r.note||'', by:db.me}; 
-    if(!r.loaded || r.edited){ const moved = !!(d.moveFrom && r.loaded && r.uid);
-      items.push({uid:moved ? ('R|'+n+'|'+k+'|'+r.rid) : (r.uid||('R|'+n+'|'+k+'|'+r.rid)), kind:'記録', date:k, exId:r.exId, exName:e.name, sets:setsStr(raw), vol:c.vol, e1rm:c.best==null?'':c.best, rs:raw.reps+' × '+raw.sets, memo:[r.note||'','コーチ入力'].filter(Boolean).join('　'), raw});
+  for(const r of rows){ if(r.loaded && !r.edited) continue; const kd = eff(r); const b = crCalc(r, d, n, kd).best; const S = (rmSeries(n)[shortName(EXMAP[r.exId])]||[]).filter(x=>x.k!==kd).map(x=>x.v); const mx = S.length?Math.max(...S):null; if(b!=null && mx!=null && b>=mx*1.3 && b-mx>=10 && !confirm(shortName(EXMAP[r.exId])+'の推定1RMは '+kg(b)+' kg で、これまでの最高（'+kg(mx)+' kg）を大きく超えています。\n入力した数字で合っていますか？')) return; }
+  const k = d.date, rev = Date.now(), at = new Date(rev).toISOString(); d.evt = d.evt||('L|'+n+'|'+k+'|'+rev); const items = [];
+  const logGroups = {}; const logGroup = x=>logGroups[x] = logGroups[x] || {rows:[], del:[]};
+  const movedRows = rows.filter(r=>r.loaded && eff(r)!==from(r));
+  rows.forEach(r=>{ const e = EXMAP[r.exId], kd = eff(r), fd = from(r), moved = !!(r.loaded && kd!==fd), c = crCalc(r, d, n, kd);
+    const raw = {rid:r.rid, exId:r.exId, kg:r.sets[0].w, reps:r.sets[0].r, sets:r.sets.length, setList:r.sets, status:'done', touched:true, note:r.note||'', by:db.me};
+    if(!r.loaded || r.edited || moved){
+      items.push({uid:moved ? ('R|'+n+'|'+kd+'|'+r.rid) : (r.uid||('R|'+n+'|'+kd+'|'+r.rid)), kind:'記録', date:kd, exId:r.exId, exName:e.name, sets:setsStr(raw), vol:c.vol, e1rm:c.best==null?'':c.best, rs:raw.reps+' × '+raw.sets, memo:[r.note||'','コーチ入力'].filter(Boolean).join('　'), raw});
       /* 旧日付の行は取消で消す。番号（rid）は同じなので、選手のノートでも二重にならない */
-      if(moved) items.push({uid:r.uid, kind:'取消', date:d.moveFrom, exId:r.exId, exName:e.name, memo:'実施日を'+k+'に修正 '+(db.me||''), raw:{rid:r.rid, movedTo:k}}); }
-    const lr = {rid:r.rid, exId:r.exId, setList:r.sets, note:r.note||''}; const u = /^ux_/.test(r.exId) && uexAll().find(x=>x.id===r.exId); if(u){ lr.name = u.name; lr.ux = uexFull(u); } logRows.push(lr); });
-  d.removed.forEach(r=>items.push({uid:r.uid, kind:'取消', date:d.moveFrom||k, exId:r.exId, exName:(EXMAP[r.exId]||{}).name||'', memo:'コーチが取り消し '+(db.me||''), raw:{rid:r.rid}}));
-  if(rows.length) items.push({uid:'S|'+n+'|'+k+'|coach', kind:'練習', date:k, vol:r1(vol), memo:'コーチ入力', raw:{src:'coachlog', finished:at, n:rows.length, purpose:d.purpose||'', by:db.me}});
-  if(d.moveFrom) items.push({uid:'S|'+n+'|'+d.moveFrom+'|coach', kind:'取消', date:d.moveFrom, memo:'実施日を'+k+'に修正 '+(db.me||''), raw:{movedTo:k}});
+      if(moved) items.push({uid:r.uid, kind:'取消', date:fd, exId:r.exId, exName:e.name, memo:'実施日を'+kd+'に修正 '+(db.me||''), raw:{rid:r.rid, movedTo:kd}}); }
+    const lr = {rid:r.rid, exId:r.exId, setList:r.sets, note:r.note||''}; const u = /^ux_/.test(r.exId) && uexAll().find(x=>x.id===r.exId); if(u){ lr.name = u.name; lr.ux = uexFull(u); }
+    const g = logGroup(kd); g.rows.push(lr); if(moved) g.del.push(r.rid); });
+  d.removed.forEach(r=>{ const fd = from(r); items.push({uid:r.uid, kind:'取消', date:fd, exId:r.exId, exName:(EXMAP[r.exId]||{}).name||'', memo:'コーチが取り消し '+(db.me||''), raw:{rid:r.rid}}); logGroup(fd).del.push(r.rid); });
+  /* 練習の行（動かした重さの合計）は、関係する日ごとに作り直す。
+     種目が抜けた日は残りの分だけにし、コーチ入力が無くなった日は取消で消す */
+  const sDates = new Set(); if(rows.length) sDates.add(k); if(d.moveFrom) sDates.add(d.moveFrom);
+  movedRows.forEach(r=>{ sDates.add(from(r)); sDates.add(eff(r)); }); d.removed.forEach(r=>sDates.add(from(r)));
+  const draftRids = new Set(rows.filter(r=>r.loaded).map(r=>r.rid).concat(d.removed.map(r=>r.rid)));
+  sDates.forEach(x=>{ const existing = ((db.team||{}).rows||[]).filter(y=>String(y['選手']).trim()===n && rowDate(y)===x && String(y['種類'])==='記録' && CR_RE.test(String(y.uid||'')) && !draftRids.has(String(y.uid).split('|').pop()));
+    const draftX = rows.filter(r=>eff(r)===x);
+    const vol = r1(existing.reduce((t,y)=>t+(Number(y['動かした重さkg'])||0),0) + draftX.reduce((t,r)=>t+crCalc(r, d, n, x).vol,0));
+    const cnt = existing.length + draftX.length;
+    const oldS = ((db.team||{}).rows||[]).find(y=>String(y.uid)==='S|'+n+'|'+x+'|coach');
+    let purposeX = x===k ? (d.purpose||'') : ''; if(x!==k && oldS && cnt){ try{ purposeX = JSON.parse(oldS['JSON']||'{}').purpose||''; }catch(e){} }
+    if(cnt) items.push({uid:'S|'+n+'|'+x+'|coach', kind:'練習', date:x, vol, memo:'コーチ入力', raw:{src:'coachlog', finished:at, n:cnt, purpose:purposeX, by:db.me}});
+    else if(x===k && d.purpose) items.push({uid:'S|'+n+'|'+x+'|coach', kind:'練習', date:x, vol:0, memo:'コーチ入力', raw:{src:'coachlog', finished:at, n:0, purpose:d.purpose, by:db.me}});
+    else if(oldS || (d.moveFrom && x===d.moveFrom)) items.push({uid:'S|'+n+'|'+x+'|coach', kind:'取消', date:x, memo:'実施日を修正 '+(db.me||''), raw:{}}); });
   /* コーチが入れた体重・睡眠・疲れ（|coach の行）がある日は、それも一緒に移す。選手自身の調子の行は触らない */
   const oldCondUid = d.moveFrom ? 'C|'+n+'|'+d.moveFrom+'|coach' : null;
   const oldCondRow = oldCondUid && ((db.team||{}).rows||[]).find(x=>String(x.uid)===oldCondUid);
   if(condCh || oldCondRow){ const uid = 'C|'+n+'|'+k+'|coach'; const old = oldCondRow || ((db.team||{}).rows||[]).find(x=>String(x.uid)===uid); let c = {}; try{ c = JSON.parse((old&&old['JSON'])||'{}'); }catch(e){} const c0 = JSON.parse(d.cond0); ['bw','sleep','fat'].forEach(f=>{ if(d.moveFrom || d.cond[f]!==c0[f]) c[f] = num(d.cond[f]); }); const z = v=>v==null?'':v; items.push({uid, kind:'調子', date:k, sleep:z(c.sleep), fat:z(c.fat), memo:c.bw>0?'体重 '+c.bw+' kg':'', raw:{bw:z(c.bw)===''?null:c.bw, sleep:z(c.sleep)===''?null:c.sleep, fat:z(c.fat)===''?null:c.fat, skipped:false, by:db.me}});
     if(oldCondRow) items.push({uid:oldCondUid, kind:'取消', date:d.moveFrom, memo:'実施日を'+k+'に修正 '+(db.me||''), raw:{movedTo:k}}); }
-  if(logRows.length || d.removed.length) items.push({uid:d.evt, kind:'メニュー', date:k, sets:'コーチが入力した記録', memo:'入力 '+(db.me||''), raw:{coachLog:true, rev, date:k, at, coach:db.me, rows:logRows, del:d.removed.map(r=>r.rid).concat(d.moveFrom ? rows.filter(r=>r.loaded).map(r=>r.rid) : []), purpose:d.purpose||''}});
+  /* 選手の携帯への知らせは日付ごとに分ける。移した種目は移り先の知らせに入れ、
+     番号を del にも入れて旧い日から外す（再び受けても二重にならない） */
+  const evtRev = String(d.evt).split('|').pop();
+  Object.keys(logGroups).sort().forEach(x=>{ const g = logGroups[x]; if(!g.rows.length && !g.del.length) return;
+    items.push({uid:'L|'+n+'|'+x+'|'+evtRev, kind:'メニュー', date:x, sets:'コーチが入力した記録', memo:'入力 '+(db.me||''),
+      raw:{coachLog:true, rev, date:x, at, coach:db.me, rows:g.rows, del:[...new Set(g.del)], purpose:x===k ? (d.purpose||'') : ''}}); });
   crBusy = true; const b = $('#crSave'); if(b){ b.disabled = true; b.textContent = '保存しています'; }
   try{ const res = await fetch(syncUrl(), {method:'POST', body:JSON.stringify({name:n, items})}); const j = await res.json(); if(!j.ok) throw new Error(j.error||'受け取り側の失敗');
     db.team = db.team||{rows:[], at:''}; const T = db.team.rows = db.team.rows||[]; items.forEach(it=>{ const o = {'受信時刻':at, '選手':n, '種類':it.kind, uid:it.uid, '日付':it.date, '種目ID':it.exId||'', '種目':it.exName||'', 'セットの内容':it.sets||'', '動かした重さkg':it.vol||'', '推定1RM':it.e1rm||'', '回数×セット':it.rs||'', '睡眠h':it.sleep==null?'':it.sleep, '疲れ':it.fat==null?'':it.fat, 'メモ':it.memo||'', 'JSON':JSON.stringify(it.raw||{})}; const i = T.findIndex(x=>String(x.uid)===it.uid); if(i>=0) T[i] = o; else T.push(o); });
-    delete db.crecs[n]; crQ = ''; crPart = ''; save(); stack = [{name:'team'},{name:'athlete', id:n}]; render(true); say(n+'さんの'+md(k)+'の記録を保存しました'+(rows.length?'（'+rows.length+'種目）':'')); }
+    delete db.crecs[n]; crQ = ''; crPart = ''; save(); stack = [{name:'team'},{name:'athlete', id:n}]; render(true); say(n+'さんの記録を保存しました'+(movedRows.length?'（'+movedRows.map(r=>shortName(EXMAP[r.exId])+'を'+md(eff(r))).join('、')+'に移しました）':rows.length?'（'+md(k)+'、'+rows.length+'種目）':'')); }
   catch(e){ save(); if(b){ b.disabled = false; b.textContent = n+'さんの記録として保存する'; } crErr('保存できませんでした。'+(/Failed to fetch|NetworkError|Load failed/.test(String(e))?'通信できません。':String(e.message||e)+'。')+'入力した内容は残っています。もう一度押してください'); }
   finally{ crBusy = false; } }
 /* 入り口：選手の画面のいちばん上と、選手の結果のいちばん上 */
@@ -4541,10 +4639,11 @@ function crSig(r){ return JSON.stringify([setsStr(r), r.status, noteFull(r)]); }
 function mergeCoachLog(raw){ const k = String(raw.date||'').slice(0,10), rev = Number(raw.rev)||0; if(!/^\d{4}-\d{2}-\d{2}$/.test(k)) return; const made = _rowsFromRawCR({rows:raw.rows||[]}); db.crGone = db.crGone||{};
   /* del のうち rows にも入っている番号は「実施日を直した」合図：旧い日から外して、新しい日に入れる */
   const rowIds = new Set((raw.rows||[]).map(x=>x.rid));
-  (raw.del||[]).forEach(id=>{ if(!rowIds.has(id) && (db.crGone[id]||0)<rev) db.crGone[id] = rev; });
-  (raw.del||[]).filter(id=>rowIds.has(id)).forEach(id=>{ Object.keys(db.days).forEach(kk=>{ if(kk===k) return; const dd = db.days[kk]; const before = dd.rows.length;
-    dd.rows = dd.rows.filter(r=>!(r.byCoach && r.rid===id && (r.crev||0)<rev));
-    if(dd.rows.length!==before && !dd.rows.length && dd.finByCoach){ dd.finished = null; dd.finByCoach = false; if(!dd.pre && !dd.cool) delete db.days[kk]; } }); });
+  (raw.del||[]).forEach(id=>{ if(!rowIds.has(id) && (db.crGone[id]||0)<rev) db.crGone[id] = rev;
+    /* 移した種目も外した種目も、知らせの日付以外の日から外す（旧い日に残さない） */
+    Object.keys(db.days).forEach(kk=>{ if(kk===k && rowIds.has(id)) return; const dd = db.days[kk]; const before = dd.rows.length;
+      dd.rows = dd.rows.filter(r=>!(r.byCoach && r.rid===id && (r.crev||0)<rev));
+      if(dd.rows.length!==before && !dd.rows.length){ dd.finished = null; dd.finByCoach = false; if(!dd.pre && !dd.cool && !dd.note && !dd.purpose) delete db.days[kk]; } }); });
   const has = db.days[k]; if(!made.length && !has) return; const d = day(k);
   (raw.rows||[]).forEach(x=>{ if(!EXMAP[x.exId] || (db.crGone[x.rid]||0)>=rev) return; const i = d.rows.findIndex(r=>r.rid===x.rid); if(i>=0 && (d.rows[i].crev||0)>=rev) return; const s0 = x.setList[0]; const r = newRow(x.exId, {rid:x.rid, kg:s0.w, reps:s0.r, sets:x.setList.length, setList:x.setList.map(s=>({w:s.w, r:s.r})), status:'done', touched:true, note:x.note||'', byCoach:true, crev:rev}); r.csig = crSig(r); if(i>=0) d.rows[i] = r; else d.rows.push(r); });
   d.rows = d.rows.filter(r=>!(r.byCoach && (db.crGone[r.rid]||0)>(r.crev||0)));

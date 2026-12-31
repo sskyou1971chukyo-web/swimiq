@@ -821,4 +821,29 @@ render();
 mergeAutoUpdates();
 loadRefRaces();
 </script>
+
+<script>
+/* SWIM IQ統合ホーム（home.html）からの選手引き継ぎ（2027-01-01追加）。
+   ?athlete=名前 で開くとその選手のカルテを最初から表示する。
+   一覧で選手を開いたら、共通の選択キーにも保存してホーム側へ引き継ぐ。 */
+(function(){
+  try{
+    var name = new URLSearchParams(location.search).get('athlete');
+    if(name && typeof db !== 'undefined' && db.athletes){
+      var norm = function(s){ return String(s).replace(/[\s　]/g, ''); };
+      var a = db.athletes.find(function(x){ return norm(x.name) === norm(name); });
+      if(a){ ui.view = 'detail'; ui.id = a.id; render(); }
+    }
+  }catch(e){}
+  document.addEventListener('click', function(ev){
+    try{
+      var b = ev.target.closest ? ev.target.closest('[data-open]') : null;
+      if(!b || typeof db === 'undefined' || !db.athletes) return;
+      var a = db.athletes.find(function(x){ return x.id === b.dataset.open; });
+      if(a) localStorage.setItem('swimiq_selected_athlete',
+        JSON.stringify({ grade: a.grade, name: a.name }));
+    }catch(e){}
+  });
+})();
+</script>
 </body></html>

@@ -113,59 +113,72 @@ details.sec[open ]>summary .secchev{transform:rotate(90deg)}
 <div id="brand">SWIMIQ <span class="pill">KARTE</span><a href="https://sskyou1971chukyo-web.github.io/swimiq/strength.html">筋力アプリへ</a></div>
 <main id="app"></main>
 <div id="toast"></div>
+<script src="swimiq-core.js"></script>
 <script>
 'use strict';
 var KEY = 'swimiqKarte_v1';
 var LEVELS = ['世界大会','アジア大会','国内大会','記録会','その他'];
 var HSTATUS = ['治療中','回復中','完治'];
-/* 名簿は中京大学水泳部ホームページ「部員紹介」（2026-04-28更新）から取り込んだ。学年・出身県つき。 */
-var ROSTER = [
-[4,'七戸リサ','愛知県'],[4,'岡部天音','愛知県'],[4,'石渡遥','愛知県'],[4,'松浦百愛','山形県'],[4,'大塚華蓮','静岡県'],[4,'古井円花','愛知県'],[4,'吉川友萌','愛知県'],[4,'宮城歩優','鳥取県'],[4,'中嶌楓花','兵庫県'],[4,'椋本沙良','大阪府'],[4,'長島秀哉','埼玉県'],[4,'川口開','埼玉県'],[4,'宮木宏悦','埼玉県'],[4,'齋藤和真','埼玉県'],[4,'佐藤洋輔','東京都'],[4,'三輪田理央','愛知県'],[4,'宮﨑瞬','愛知県'],[4,'佐和田歩夢','沖縄県'],[4,'進士歩夢','静岡県'],[4,'石川凌久','三重県'],[4,'福浦匠翔','福岡県'],[4,'羽生朝喜','新潟県'],[4,'白坂大輝','鹿児島県'],[4,'大谷勇陽','茨城県'],[4,'吉田修一朗','岩手県'],[4,'結城太志','沖縄県'],[4,'伊藤蓮','茨城県'],[4,'西村佑空','兵庫県'],[4,'赤松奈生','福井県'],
-[3,'花山彩良','三重県'],[3,'谷口華','三重県'],[3,'太田紗彩','長崎県'],[3,'山下冬華','三重県'],[3,'舩木果音','東京都'],[3,'松田彩花','大阪府'],[3,'松野心咲','静岡県'],[3,'青山怜美','愛知県'],[3,'二宮陽凪','兵庫県'],[3,'小島光丘','愛知県'],[3,'星野しづる','京都府'],[3,'山本大地','三重県'],[3,'土谷直樹','奈良県'],[3,'上杉了以','鳥取県'],[3,'岡未来','石川県'],[3,'岩村航佑','愛知県'],[3,'宮﨑珀弥','鹿児島県'],[3,'前田悠翔','福岡県'],[3,'曲山海惟','宮城県'],[3,'福原悠大','熊本県'],[3,'市田力哉','大阪府'],[3,'芹澤麗生','埼玉県'],[3,'東周平','三重県'],[3,'津地佑輔','熊本県'],[3,'林弘輝','広島県'],[3,'岡田弘斗','愛知県'],[3,'平井然一','京都府'],
-[2,'山本結月','埼玉県'],[2,'山田菜月','埼玉県'],[2,'橋本沙希','埼玉県'],[2,'木所美音楽','神奈川県'],[2,'宍戸梨穂','神奈川県'],[2,'駿河藍','岩手県'],[2,'袴田朱音','静岡県'],[2,'三木奏葉','愛知県'],[2,'白鳥航生','秋田県'],[2,'鎌田望琥人','富山県'],[2,'須磨湧希','京都府'],[2,'比嘉功太郎','沖縄県'],[2,'竹村空竜','埼玉県'],[2,'大濱成聖','島根県'],[2,'田中大護','大阪府'],[2,'鎌田諒吾','埼玉県'],[2,'渡邊絢斗','埼玉県'],[2,'野田怜穏','兵庫県'],[2,'松居蒼真','北海道'],[2,'長谷川陽大','兵庫県'],[2,'大島吏緒','島根県'],[2,'藤井優羽','静岡県'],[2,'瀧内海音','京都府'],[2,'中野由基','愛知県'],[2,'廣瀬陽斗','愛知県'],[2,'岸本一希','岡山県'],
-[1,'新佳乃子','広島県'],[1,'金納乙生','宮崎県'],[1,'古賀華泳','神奈川県'],[1,'宮崎愛','福岡県'],[1,'長岡海涼','山形県'],[1,'森祐太','富山県'],[1,'浅野雅久','愛知県'],[1,'濵田航太朗','三重県'],[1,'内村弥路','埼玉県'],[1,'杉浦征典','愛知県'],[1,'根岸海輝','埼玉県'],[1,'伊藤大貴','愛知県'],[1,'草場大地','佐賀県'],[1,'米谷空','京都府'],[1,'伊東諒悟','山口県'],[1,'酒井聖來','愛知県'],[1,'樽川脩汰','福島県'],[1,'小林優心','神奈川県'],[1,'波多野優大','岩手県'],[1,'岸本真樹','滋賀県']
-];
-/* 個人プロフィールページで確認できた人の詳細（ふりがな・生年月日・出身高校・出身所属・専門種目・長所・座右の銘） */
-var DETAILS = {
-'福浦匠翔':{kana:'ふくうらたくと',birth:'2004-05-18',school:'八幡工業高等学校',club:'西日本スイミングクラブ',event:'自由形短距離',strong:'ポジティブ',motto:'We Just Gettin’ To The Top'},
-'宮﨑瞬':{kana:'みやざきしゅん',birth:'2005-02-02',school:'中京大学附属中京高等学校',club:'名古屋スイミングクラブ',event:'バタフライ',strong:'慎重さ',motto:'不正解は無意味を意味しない。'},
-'石渡遥':{kana:'いしわたよう',birth:'2004-05-18',school:'豊川高等学校',club:'名古屋スイミングクラブ',event:'平泳ぎ',strong:'好奇心旺盛',motto:'やらない後悔よりやって大成功'},
-'椋本沙良':{kana:'むくもとさら',birth:'2004-08-06',school:'大阪体育大学浪商高等学校',club:'サンケイSTスイミングスクール',event:'平泳ぎ',strong:'活発！',motto:'艱難汝を玉にす'},
-'吉川友萌':{kana:'よしかわゆめ',birth:'2004-09-08',school:'中京大学附属中京高等学校',club:'セントラル藤が丘',event:'自由形中距離',strong:'周りを見て動ける',motto:'人生楽しんだもん勝ち！'}
-};
+/* 名簿は roster.json が正（共通部品 swimiq-core.js の SwimIQ.loadRoster で読む。
+   部員102名 id k1〜k102 ＋ 追加選手10名 id x1〜x10 extra:true）。
+   core が読めない場合（ファイル版など）は roster.json の直接取得を試し、
+   それも駄目なら端末キャッシュ、それも無ければ初回は空のカルテを保存せず
+   再読み込みを促す。既存の端末データがある場合は名簿なしでも開ける。 */
 function blankAthlete(o){ return Object.assign({ id:'', name:'', kana:'', birth:'', grade:1, sex:'', pref:'', school:'', club:'', event:'', strong:'', motto:'', hate:'', personality:'', goal:'', photo:'', hidden:false, comps:[], health:[], words:[], traits:null, moods:[] }, o || {}); }
 function gradeLabel(a){ var g = String(a.grade); if(g === '社会') return '社会人'; if(g === '院') return '大学院生'; return g + '年'; }
 function gradeLabelFull(a){ var g = String(a.grade); if(g === '社会') return '社会人'; if(g === '院') return '大学院生'; return g + '年生'; }
 function gradeFilterLabel(g){ if(g === '全て') return '全て'; if(g === '社会') return '社会人'; if(g === '院') return '大学院生'; return g + '年生'; }
 var GRADE_FILTERS = ['全て', '4', '3', '2', '1', '院', '社会'];
-/* 名指し追加の対象選手（ユーザーが名指しで登録した、部員名簿の外の選手。公式大会の記録取り込み用） */
-var SEED_EXTRAS = [
- { name:'谷口卓', grade:'院', sex:'男' },
- { name:'相馬愛', grade:'社会', sex:'女' },
- { name:'難波暉', grade:'社会', sex:'男' },
- { name:'高橋美紀', grade:'社会', sex:'女' },
- { name:'小島夢貴', grade:'社会', sex:'男' },
- { name:'根本大雅', grade:'社会', sex:'男' },
- { name:'山口秀哉', grade:'社会', sex:'男' },
- { name:'内藤大翔', grade:'社会', sex:'男' },
- { name:'渡邉翔太', grade:'社会', sex:'男' },
- { name:'伊須新太', grade:'社会', sex:'男' }
-];
-function extraAthlete(x, i){ return blankAthlete({ id:'x' + (i + 1), name:x.name, grade:x.grade, sex:x.sex || '', pref:'', extra:true }); }
-function seed(){ var base = { athletes: ROSTER.map(function(r, i){ var d = DETAILS[r[1]] || {}; return blankAthlete(Object.assign({ id:'k' + (i + 1), name:r[1], grade:r[0], pref:r[2] }, d)); }), lockHash:'', srcNote:'中京大学水泳部ホームページ「部員紹介」（2026-04-28更新）から取り込み' };
-  SEED_EXTRAS.forEach(function(x, i){ base.athletes.push(extraAthlete(x, i)); });
-  base.seedExtrasAdded = SEED_EXTRAS.map(function(x){ return x.name; });
+/* roster.json の1件をカルテの選手に変換する。id は roster.json のまま（k/x番号）。 */
+function athleteFromRoster(r){ var o = { id:r.id, name:r.name, grade:r.grade };
+  ['pref','sex','kana','birth','school','club','event','strong','motto'].forEach(function(k){ if(r[k]) o[k] = r[k]; });
+  if(r.extra) o.extra = true;
+  return blankAthlete(o); }
+function seedFromRoster(athletes){ var base = { athletes: athletes.map(athleteFromRoster), lockHash:'', srcNote:'中京大学水泳部ホームページ「部員紹介」（2026-04-28更新）から取り込み' };
+  base.seedExtrasAdded = athletes.filter(function(r){ return r.extra; }).map(function(r){ return r.name; });
   return base; }
-/* 既存の端末データに名指し選手を一度だけ足す。追加済みの名前は db.seedExtrasAdded に残るので、本人が消した選手は二度と戻らない。名簿の選手は対象外（消した名簿選手を復活させない）。 */
-function mergeSeedExtras(){ if(!db || !Array.isArray(db.athletes)) return; if(!Array.isArray(db.seedExtrasAdded)) db.seedExtrasAdded = [];
-  SEED_EXTRAS.forEach(function(x, i){ if(db.seedExtrasAdded.indexOf(x.name) >= 0) return;
-    if(!db.athletes.some(function(a){ return a.name === x.name; })) db.athletes.push(extraAthlete(x, i));
-    db.seedExtrasAdded.push(x.name); }); }
-var db;
-try{ db = JSON.parse(localStorage.getItem(KEY) || 'null'); }catch(e){ db = null; }
-if(!db || !Array.isArray(db.athletes)){ db = seed(); save(); }
+/* 既存の端末データに追加選手（extra:true）だけを一度だけ足す。追加済みの名前は
+   db.seedExtrasAdded に残るので、本人が消した選手は二度と戻らない。
+   名簿選手（k番号）は対象外（消した名簿選手を復活させない）。 */
+function mergeSeedExtras(athletes){ if(!db || !Array.isArray(db.athletes) || !Array.isArray(athletes)) return false;
+  if(!Array.isArray(db.seedExtrasAdded)) db.seedExtrasAdded = [];
+  var changed = false;
+  athletes.filter(function(r){ return r.extra; }).forEach(function(r){
+    if(db.seedExtrasAdded.indexOf(r.name) >= 0) return;
+    if(!db.athletes.some(function(a){ return a.id === r.id || a.name === r.name; })) db.athletes.push(athleteFromRoster(r));
+    db.seedExtrasAdded.push(r.name); changed = true; });
+  return changed; }
 function ensureAuto(){ if(!db) return; if(!db.autoApplied || typeof db.autoApplied !== 'object' || Array.isArray(db.autoApplied)) db.autoApplied = {}; if(!db.autoQueue || typeof db.autoQueue !== 'object' || Array.isArray(db.autoQueue)) db.autoQueue = {}; if(!db.autoDecided || typeof db.autoDecided !== 'object' || Array.isArray(db.autoDecided)) db.autoDecided = {}; if(!db.autoDeleted || typeof db.autoDeleted !== 'object' || Array.isArray(db.autoDeleted)) db.autoDeleted = {}; if(typeof db.autoNewCount !== 'number' || isNaN(db.autoNewCount)) db.autoNewCount = 0; }
-ensureAuto(); mergeSeedExtras(); save();
+var db = null;
+var rosterFailed = false;   /* 初回で名簿が読めなかった（空のカルテは保存しない） */
+var rosterApplied = false;  /* 名簿を seed / 追加選手マージに反映済みか */
+try{ var savedDb = JSON.parse(localStorage.getItem(KEY) || 'null');
+  if(savedDb && Array.isArray(savedDb.athletes)) db = savedDb; }catch(e){ db = null; }
+function rosterSyncSafe(){ try{
+    if(typeof SwimIQ !== 'undefined' && SwimIQ && typeof SwimIQ.rosterSync === 'function'){
+      var a = SwimIQ.rosterSync(); if(Array.isArray(a) && a.length) return a; }
+    var cache = JSON.parse(localStorage.getItem('swimiq_roster_cache_v1') || 'null');
+    if(cache && Array.isArray(cache.athletes) && cache.athletes.length) return cache.athletes;
+  }catch(e){} return []; }
+function loadRosterSafe(){ try{
+    if(typeof SwimIQ !== 'undefined' && SwimIQ && typeof SwimIQ.loadRoster === 'function')
+      return Promise.resolve(SwimIQ.loadRoster()).catch(function(){ return []; });
+  }catch(e){}
+  /* core が無い場合の予備：roster.json を直接読む（ファイル版では失敗してよい） */
+  try{
+    if(typeof fetch === 'function')
+      return fetch('roster.json', { cache:'no-cache' }).then(function(r){ if(!r || !r.ok) throw new Error('roster'); return r.json(); })
+        .then(function(data){ var a = Array.isArray(data) ? data : (data && data.athletes); return Array.isArray(a) ? a : []; })
+        .catch(function(){ return rosterSyncSafe(); });
+  }catch(e){}
+  return Promise.resolve(rosterSyncSafe()); }
+/* 名簿が読めたら反映する。初回はここで初めて seed して保存する。
+   既存端末では追加選手のマージだけ行い、名簿選手は足し直さない。 */
+function applyRoster(athletes){ if(rosterApplied || !Array.isArray(athletes) || !athletes.length) return false;
+  rosterApplied = true; rosterFailed = false;
+  if(!db){ db = seedFromRoster(athletes); ensureAuto(); save(); }
+  else { ensureAuto(); if(mergeSeedExtras(athletes)) save(); }
+  return true; }
 function save(){ try{ localStorage.setItem(KEY, JSON.stringify(db)); }catch(e){ say('保存できませんでした（容量がいっぱいです）'); } }
 function esc(s){ return String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
 function say(t){ var el = document.getElementById('toast'); el.textContent = t; el.classList.add('on'); setTimeout(function(){ el.classList.remove('on'); }, 2200); }
@@ -244,6 +257,7 @@ function enrichAutoComp(item, state){ var ath = db.athletes.find(function(a){ re
   if(dup){ if(db.autoDeleted[item.uid]){ delete db.autoDeleted[item.uid]; state.changed = true; } return; }
   if(!db.autoDeleted[item.uid]){ db.autoDeleted[item.uid] = item; state.changed = true; } }
 function mergeAutoUpdates(){ try{
+  if(!db || !Array.isArray(db.athletes)) return Promise.resolve({ ok: false, changed: false, added: 0, queued: 0, removed: 0 });
   if(typeof fetch === 'undefined' || !fetch) return Promise.resolve({ ok: false, changed: false, added: 0, queued: 0 });
   var proto = ''; try{ proto = window.location.protocol; }catch(e){}
   if(proto !== 'http:' && proto !== 'https:') return Promise.resolve({ ok: false, changed: false, added: 0, queued: 0 });
@@ -334,6 +348,14 @@ function photoHTML(a, big){ var ph = dispPhoto(a); if(ph) return '<img class="' 
 function moodBadge(a){ var lm = latestMood(a); if(!lm) return ''; if(lm.total >= 10) return ' <span class="badge warn">状態：要フォロー</span>'; if(lm.total >= 5) return ' <span class="badge care">状態：様子見</span>'; return ''; }
 function healthBadge(a){ return activeHealth(a).length ? ' <span class="badge warn">' + esc(activeHealth(a)[0].kind) + '：' + esc(activeHealth(a)[0].status) + '</span>' : ''; }
 function render(){ var app = document.getElementById('app'); ensureAuto();
+  if(!db){ app.innerHTML = '<h1>選手カルテ</h1><div class="card">'
+    + (rosterFailed
+      ? '<h2>名簿を読み込めませんでした</h2><p class="sub">選手名簿（roster.json）が読めなかったため、カルテをまだ作っていません（空のカルテは保存していません）。通信環境を確認して、再読み込みしてください。</p><button type="button" class="cta" id="bRosterReload">再読み込みする</button>'
+      : '<p class="sub" style="margin:0">名簿を読み込んでいます…</p>')
+    + '</div>';
+    var br = document.getElementById('bRosterReload');
+    if(br) br.addEventListener('click', function(){ location.reload(); });
+    return; }
   if(!unlocked()){ app.innerHTML = lockHTML(); bind(); return; }
   if(ui.view === 'detail') app.innerHTML = detailHTML(byId(ui.id));
   else if(ui.view === 'edit') app.innerHTML = editHTML(ui.id ? byId(ui.id) : null);
@@ -871,31 +893,57 @@ function bind(){ var app = document.getElementById('app');
   var bExport = document.getElementById('bExport'); if(bExport) bExport.addEventListener('click', function(){ try{ var blob = new Blob([JSON.stringify(db, null, 1)], { type: 'application/json' }); var url = URL.createObjectURL(blob); var lnk = document.createElement('a'); lnk.href = url; lnk.download = 'swimiq-karte-backup.json'; document.body.appendChild(lnk); lnk.click(); lnk.remove(); setTimeout(function(){ URL.revokeObjectURL(url); }, 3000); say('書き出しました'); }catch(e){ say('書き出せませんでした'); } });
   var impIn = document.getElementById('impIn'); if(impIn) impIn.addEventListener('change', function(){ var f = impIn.files && impIn.files[0]; if(!f) return; var rd = new FileReader(); rd.onload = function(){ try{ var obj = JSON.parse(rd.result); if(!obj || !Array.isArray(obj.athletes)) throw new Error('bad'); obj.athletes = obj.athletes.map(function(x){ return blankAthlete(x); }); if(!obj.lockHash) obj.lockHash = db.lockHash || ''; db = obj; ensureAuto(); save(); say('読み込みました'); ui.view = 'list'; render(); }catch(e){ say('読み込めませんでした（JSONファイルを確認してください）'); } }; rd.readAsText(f); });
 }
-render();
-mergeAutoUpdates();
-loadRefRaces();
+/* 起動：既存端末は名簿を待たずに即座に開く。初回はキャッシュがあれば即 seed、
+   無ければ名簿が読めてから seed する。読めなければ案内だけ出して保存しない。 */
+(function bootKarte(){
+  var cached = rosterSyncSafe();
+  if(cached.length) applyRoster(cached);
+  if(db){ ensureAuto(); render(); mergeAutoUpdates(); loadRefRaces(); }
+  else render();
+  loadRosterSafe().then(function(athletes){
+    if(applyRoster(athletes)){
+      render();
+      if(typeof window.__karteApplyParam === 'function') window.__karteApplyParam();
+      mergeAutoUpdates(); loadRefRaces();
+    } else if(!db){ rosterFailed = true; render(); }
+  }).catch(function(){ if(!db){ rosterFailed = true; render(); } });
+  try{ if(typeof SwimIQ !== 'undefined' && SwimIQ && typeof SwimIQ.autoBackup === 'function'){
+    var bp = SwimIQ.autoBackup(); if(bp && typeof bp.catch === 'function') bp.catch(function(){}); } }catch(e){}
+})();
 </script>
 
 <script>
-/* SWIM IQ統合ホーム（home.html）からの選手引き継ぎ（2027-01-01追加）。
-   ?athlete=名前 で開くとその選手のカルテを最初から表示する。
-   一覧で選手を開いたら、共通の選択キーにも保存してホーム側へ引き継ぐ。 */
+/* SWIM IQ統合ホーム（home.html）からの選手引き継ぎ。
+   ?athleteId=ID（k/x番号）でも旧 ?athlete=名前 でも、その選手のカルテを
+   最初から表示する。初回で名簿の読み込み待ちの間は、seed 後に開く。
+   一覧で選手を開いたら、共通の選択キーへ {id,name,grade} で保存する。 */
 (function(){
-  try{
-    var name = new URLSearchParams(location.search).get('athlete');
-    if(name && typeof db !== 'undefined' && db.athletes){
-      var norm = function(s){ return String(s).replace(/[\s　]/g, ''); };
-      var a = db.athletes.find(function(x){ return norm(x.name) === norm(name); });
+  function openParam(){
+    try{
+      if(typeof db === 'undefined' || !db || !db.athletes) return;
+      var q = new URLSearchParams(location.search);
+      var id = q.get('athleteId'), name = q.get('athlete'), a = null;
+      if(id) a = db.athletes.find(function(x){ return x.id === id; });
+      if(!a && name){
+        var norm = function(t){ return String(t).replace(/[\s　]/g, ''); };
+        a = db.athletes.find(function(x){ return norm(x.name) === norm(name); });
+      }
       if(a){ ui.view = 'detail'; ui.id = a.id; render(); }
-    }
-  }catch(e){}
+    }catch(e){}
+  }
+  window.__karteApplyParam = openParam;
+  openParam();
   document.addEventListener('click', function(ev){
     try{
       var b = ev.target.closest ? ev.target.closest('[data-open]') : null;
-      if(!b || typeof db === 'undefined' || !db.athletes) return;
+      if(!b || typeof db === 'undefined' || !db || !db.athletes) return;
       var a = db.athletes.find(function(x){ return x.id === b.dataset.open; });
-      if(a) localStorage.setItem('swimiq_selected_athlete',
-        JSON.stringify({ grade: a.grade, name: a.name }));
+      if(!a) return;
+      if(typeof SwimIQ !== 'undefined' && SwimIQ && typeof SwimIQ.setSelection === 'function')
+        SwimIQ.setSelection({ id: a.id, name: a.name, grade: a.grade });
+      else
+        localStorage.setItem('swimiq_selected_athlete',
+          JSON.stringify({ id: a.id, name: a.name, grade: a.grade }));
     }catch(e){}
   });
 })();

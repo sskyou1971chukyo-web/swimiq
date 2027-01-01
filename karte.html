@@ -215,7 +215,7 @@ function identityMismatchReason(item, ath){ if(!item || !ath) return '';
   return ''; }
 function applyAutoData(data, state){ if(!data) return;
   (data.revoked || []).forEach(function(uid){ if(!uid) return;
-    db.athletes.forEach(function(a){ var before = (a.comps || []).length; a.comps = (a.comps || []).filter(function(c){ return !(c.uid === uid && c.auto); }); if(a.comps.length !== before) state.changed = true; });
+    db.athletes.forEach(function(a){ var before = (a.comps || []).length; a.comps = (a.comps || []).filter(function(c){ return !(c.uid === uid && c.auto); }); if(a.comps.length !== before){ state.changed = true; state.removed = (state.removed || 0) + (before - a.comps.length); } });
     if(db.autoApplied[uid]) delete db.autoApplied[uid];
     if(db.autoQueue[uid]) delete db.autoQueue[uid];
     if(db.autoDeleted && db.autoDeleted[uid]) delete db.autoDeleted[uid];
@@ -248,13 +248,13 @@ function mergeAutoUpdates(){ try{
   var proto = ''; try{ proto = window.location.protocol; }catch(e){}
   if(proto !== 'http:' && proto !== 'https:') return Promise.resolve({ ok: false, changed: false, added: 0, queued: 0 });
   ensureAuto();
-  var state = { changed: false, added: 0, queued: 0 };
+  var state = { changed: false, added: 0, queued: 0, removed: 0 };
   return fetch('karte-updates/index.json', { cache: 'no-store' }).then(function(r){ if(!r || !r.ok) throw new Error('index'); return r.json(); }).then(function(idx){
     var files = (idx && Array.isArray(idx.files)) ? idx.files : [];
     var chain = Promise.resolve();
     files.forEach(function(file){ chain = chain.then(function(){ return fetch(file, { cache: 'no-store' }).then(function(r){ return (r && r.ok) ? r.json() : null; }).then(function(data){ applyAutoData(data, state); }).catch(function(){}); }); });
     return chain;
-  }).then(function(){ pruneStaleQueue(state); if(state.changed){ db.autoNewCount = (db.autoNewCount || 0) + state.added; save(); if(state.added > 0 && ui.view === 'list') render(); } return { ok: true, changed: state.changed, added: state.added, queued: state.queued }; }).catch(function(){ return { ok: false, changed: false, added: 0, queued: 0 }; });
+  }).then(function(){ pruneStaleQueue(state); if(state.changed){ db.autoNewCount = (db.autoNewCount || 0) + state.added; save(); render(); } return { ok: true, changed: state.changed, added: state.added, queued: state.queued, removed: state.removed }; }).catch(function(){ return { ok: false, changed: false, added: 0, queued: 0, removed: 0 }; });
   }catch(e){ return Promise.resolve({ ok: false, changed: false, added: 0, queued: 0 }); } }
 /* ============ 手動更新（「大会記録を更新」ボタン：自動取り込みと同じ merge を手動で実行し、件数を表示） ============ */
 var updState = { busy: false, text: '', sub: '', isErr: false };
@@ -265,7 +265,7 @@ function updHTML(){ var h = '<button type="button" class="cta" id="bUpdate"' + (
 function manualUpdate(){ if(updState.busy) return; updState.busy = true; updState.text = ''; updState.sub = ''; updState.isErr = false; render();
   mergeAutoUpdates().then(function(res){ updState.busy = false;
     if(!res || !res.ok){ updState.isErr = true; updState.text = '更新できませんでした（通信環境を確認してください）'; }
-    else { updState.text = res.added > 0 ? res.added + '件、取り込みました' : '新しい記録はありませんでした'; if(res.queued > 0) updState.sub = '確認待ちに' + res.queued + '件入りました'; }
+    else { updState.text = res.added > 0 ? res.added + '件、取り込みました' : '新しい記録はありませんでした'; var subs = []; if(res.queued > 0) subs.push('確認待ちに' + res.queued + '件入りました'); if(res.removed > 0) subs.push('取り消した記録' + res.removed + '件を消しました'); updState.sub = subs.join('／'); }
     render(); }); }
 function unlocked(){ return !db.lockHash || sessionStorage.getItem('karteUnlock') === '1'; }
 /* ============ 性格傾向チェック（Big Fiveの考え方をもとにした10問） ============ */
@@ -369,7 +369,7 @@ function listHTML(){ var list = filteredAthletes(); var hiddenN = db.athletes.le
   h += list.map(function(a){ var badges = healthBadge(a) + moodBadge(a); return '<button type="button" class="rowbtn" data-open="' + esc(a.id) + '"><span class="thb" data-photo="' + esc(a.id) + '">' + photoHTML(a) + '</span><span class="rmain"><strong>' + esc(a.name) + '</strong><span class="d">' + gradeLabel(a) + (a.event ? '・' + esc(a.event) : '') + '</span>' + (badges ? '<span class="d">' + badges + '</span>' : '') + '</span></button>'; }).join('');
   if(hiddenN) h += '<button type="button" class="ghost" id="bHidden">隠した選手（' + hiddenN + '名）を見る・戻す</button>';
   h += '<button type="button" class="ghost" id="bSettings">設定（合言葉・データの出し入れ）</button>'
-  + '<p class="sub">カルテの内容は、この端末の中だけに保存されます。アプリの版：2027-01-01（写真タップ・ベストタイム・削除の確認・TD対応・名指し選手追加・予選決勝ベスト・WAポイント・ベストから試合へジャンプ・世界トップ比較・見やすさ改善・ベスト整列・更新ボタン・記録はみ出し修正・確認待ち整理・社会人6名追加・ベスト経過日数・学年/生年照合）</p>';
+  + '<p class="sub">カルテの内容は、この端末の中だけに保存されます。アプリの版：2027-01-01（写真タップ・ベストタイム・削除の確認・TD対応・名指し選手追加・予選決勝ベスト・WAポイント・ベストから試合へジャンプ・世界トップ比較・見やすさ改善・ベスト整列・更新ボタン・記録はみ出し修正・確認待ち整理・社会人6名追加・ベスト経過日数・学年/生年照合・同姓同名記録の取り消し）</p>';
   return h; }
 function selListHTML(){ var list = filteredAthletes(); var n = Object.keys(selSet).length;
   var h = '<div class="bar"><button type="button" class="ghost sm" id="bSelCancel">← やめる</button></div><h1>選手を選ぶ</h1>'

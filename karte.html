@@ -199,6 +199,20 @@ function stashAutoDeleted(a, c){ if(!c || !c.auto || !c.uid) return; ensureAuto(
 function autoUidPresent(uid){ return db.athletes.some(function(a){ return (a.comps || []).some(function(c){ return c.auto && c.uid === uid; }); }); }
 function pruneStaleQueue(state){ ensureAuto(); var present = {}; db.athletes.forEach(function(a){ (a.comps || []).forEach(function(c){ if(c.auto && c.uid) present[c.uid] = 1; }); });
   Object.keys(db.autoQueue).forEach(function(uid){ if(present[uid]){ delete db.autoQueue[uid]; if(state) state.changed = true; } }); }
+/* 本人確認（2027-01-01）：同姓同名の別人の記録を取り込まないよう、記録に付いた
+   学年・生年とカルテ登録（生年月日・学年）が明らかに合わないものは自動登録せず
+   確認待ちに回す。端末で入力した生年月日もここで照合できる。学年の数字の一致は
+   収集側で確認済みのため、ここでは区分（小・中・高・大）の食い違いだけを見る。 */
+function identityMismatchReason(item, ath){ if(!item || !ath) return '';
+  var by = item.birthYear ? parseInt(item.birthYear, 10) : null;
+  if(by && ath.birth){ var regY = parseInt(String(ath.birth).slice(0, 4), 10);
+    if(regY && regY !== by) return '生年がカルテの登録と違うため要確認：結果は' + by + '年生まれ、カルテの登録は' + ath.birth; }
+  var tok = item.grade || '';
+  var m = /^(小|中|高|大)(\d)$/.exec(tok);
+  if(m){ var g = String(ath.grade);
+    if(g === '社会' || g === '院') return '学年が合わないため要確認：結果は' + tok + '、カルテの名簿は' + gradeLabel(ath);
+    if(m[1] !== '大') return '学年が合わないため要確認：結果は' + tok + '、カルテの名簿は大学生（' + gradeLabel(ath) + '）'; }
+  return ''; }
 function applyAutoData(data, state){ if(!data) return;
   (data.revoked || []).forEach(function(uid){ if(!uid) return;
     db.athletes.forEach(function(a){ var before = (a.comps || []).length; a.comps = (a.comps || []).filter(function(c){ return !(c.uid === uid && c.auto); }); if(a.comps.length !== before) state.changed = true; });
@@ -210,6 +224,8 @@ function applyAutoData(data, state){ if(!data) return;
     if(db.autoApplied[item.uid]){ enrichAutoComp(item, state); return; }
     if(db.autoDecided[item.uid]) return;
     var ath = db.athletes.find(function(a){ return a.name === item.athlete; }); if(!ath) return;
+    var idReason = identityMismatchReason(item, ath);
+    if(idReason){ if(!db.autoQueue[item.uid] && !autoUidPresent(item.uid)){ var qi = Object.assign({}, item); qi.reason = idReason; qi.status = 'queue'; db.autoQueue[item.uid] = qi; state.queued = (state.queued || 0) + 1; state.changed = true; } return; }
     ath.comps = ath.comps || [];
     var t = extractTimeStr(item.result);
     var dup = ath.comps.some(function(c){ return !c.auto && c.date === item.date && c.name === item.name && !!t && String(c.result || '').indexOf(t) >= 0; });
@@ -353,7 +369,7 @@ function listHTML(){ var list = filteredAthletes(); var hiddenN = db.athletes.le
   h += list.map(function(a){ var badges = healthBadge(a) + moodBadge(a); return '<button type="button" class="rowbtn" data-open="' + esc(a.id) + '"><span class="thb" data-photo="' + esc(a.id) + '">' + photoHTML(a) + '</span><span class="rmain"><strong>' + esc(a.name) + '</strong><span class="d">' + gradeLabel(a) + (a.event ? '・' + esc(a.event) : '') + '</span>' + (badges ? '<span class="d">' + badges + '</span>' : '') + '</span></button>'; }).join('');
   if(hiddenN) h += '<button type="button" class="ghost" id="bHidden">隠した選手（' + hiddenN + '名）を見る・戻す</button>';
   h += '<button type="button" class="ghost" id="bSettings">設定（合言葉・データの出し入れ）</button>'
-  + '<p class="sub">カルテの内容は、この端末の中だけに保存されます。アプリの版：2027-01-01（写真タップ・ベストタイム・削除の確認・TD対応・名指し選手追加・予選決勝ベスト・WAポイント・ベストから試合へジャンプ・世界トップ比較・見やすさ改善・ベスト整列・更新ボタン・記録はみ出し修正・確認待ち整理・社会人6名追加・ベスト経過日数）</p>';
+  + '<p class="sub">カルテの内容は、この端末の中だけに保存されます。アプリの版：2027-01-01（写真タップ・ベストタイム・削除の確認・TD対応・名指し選手追加・予選決勝ベスト・WAポイント・ベストから試合へジャンプ・世界トップ比較・見やすさ改善・ベスト整列・更新ボタン・記録はみ出し修正・確認待ち整理・社会人6名追加・ベスト経過日数・学年/生年照合）</p>';
   return h; }
 function selListHTML(){ var list = filteredAthletes(); var n = Object.keys(selSet).length;
   var h = '<div class="bar"><button type="button" class="ghost sm" id="bSelCancel">← やめる</button></div><h1>選手を選ぶ</h1>'

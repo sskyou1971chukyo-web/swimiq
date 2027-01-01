@@ -12238,5 +12238,51 @@ document.addEventListener('DOMContentLoaded', init);
   }catch(e){}
 })();
 </script>
+
+<script>
+/* SWIM IQ選手画面（athlete.html）用の集計（2027-01-01）。
+   距離と速い部分の判定はこのアプリの analyzeMenu が正で、選手画面では
+   判定を作り直さず、この集計結果だけを読む。集計は直近3週間＋来週分の
+   メニューについて、列ごとに対象選手・総距離・速い部分を書き出す。
+   既存の保存形式・判定・表示は変えない。失敗しても本体を壊さない。 */
+(function(){
+  function writeSummary(){
+    try{
+      if(typeof S === 'undefined' || !S.menus) return;
+      if(typeof analyzeMenu !== 'function' || typeof effPersons !== 'function') return;
+      var today = (typeof todayYmd === 'function') ? todayYmd() : '';
+      var from = today ? addDays(today, -21) : '';
+      var to = today ? addDays(today, 7) : '';
+      var menus = [];
+      Object.values(S.menus).forEach(function(m){
+        if(!m || !m.date) return;
+        if(from && (m.date < from || m.date > to)) return;
+        var analyzed = analyzeMenu(m);
+        var panels = (m.panels || []).map(function(p, pi){
+          var t = analyzed[pi] || {};
+          return {
+            persons: effPersons(p),
+            dist: Math.round(t.dist || 0),
+            fast: Math.round(t.fastTotal || 0)
+          };
+        }).filter(function(p){ return p.dist > 0; });
+        if(panels.length) menus.push({ id: m.id, date: m.date, panels: panels });
+      });
+      menus.sort(function(a, b){ return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; });
+      localStorage.setItem('swimiq_menu_summary_v1', JSON.stringify({
+        at: new Date().toISOString(), menus: menus
+      }));
+    }catch(e){}
+  }
+  window.__swimiqMenuSummary = writeSummary;
+  try{
+    if(typeof commitMenu === 'function'){
+      var origCommit = commitMenu;
+      commitMenu = function(){ var r = origCommit.apply(this, arguments); writeSummary(); return r; };
+    }
+  }catch(e){}
+  writeSummary();
+})();
+</script>
 </body>
 </html>

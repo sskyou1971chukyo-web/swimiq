@@ -1,0 +1,607 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>選手画面 ｜ SWIM IQ</title>
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;font-family:-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;background:#f4f6f9;color:#16202b}
+  .wrap{max-width:760px;margin:0 auto;padding:16px 14px 40px}
+  header{background:#C8102E;color:#fff;border-radius:16px;padding:16px 20px}
+  header .top{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap}
+  header h1{margin:0;font-size:1.5rem;font-weight:900;letter-spacing:.04em;font-style:italic}
+  header .date{font-size:1.05rem;font-weight:800}
+  header a.back{color:#fff;font-weight:900;text-decoration:none;font-size:1.05rem}
+  .who{margin-top:10px;font-size:2rem;font-weight:900;line-height:1.2}
+  .who .grade{font-size:1.1rem;font-weight:800;opacity:.92}
+  .card{background:#fff;border-radius:16px;padding:16px 18px;margin-top:14px;box-shadow:0 1px 4px rgba(20,30,45,.08)}
+  .card h2{margin:0 0 8px;font-size:1.25rem;font-weight:900;color:#C8102E}
+  .big{font-size:2.1rem;font-weight:900;line-height:1.15}
+  .big small{font-size:1.05rem;font-weight:800;color:#5a6a7a}
+  .sub{font-size:.95rem;font-weight:600;color:#5a6a7a;line-height:1.6}
+  .none{font-size:1.15rem;font-weight:800;color:#5a6a7a}
+  .tiles{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:8px}
+  .tile{background:#f4f6f9;border-radius:12px;padding:12px 14px}
+  .tile .lab{font-size:.95rem;font-weight:800;color:#5a6a7a}
+  .tile .val{font-size:1.9rem;font-weight:900;line-height:1.2}
+  .tile .val small{font-size:1rem;font-weight:800;color:#5a6a7a}
+  .btrow{display:flex;align-items:baseline;gap:8px;padding:7px 0;border-top:2px solid #e3eaf1;flex-wrap:wrap}
+  .btrow .ev{font-weight:900;font-size:1.05rem;min-width:9.5em}
+  .btrow .tm{font-weight:900;font-size:1.45rem}
+  .btrow .age{font-size:.9rem;font-weight:700;color:#5a6a7a;margin-left:auto;text-align:right}
+  .age.old{color:#9a6a1f}
+  .age.older{color:#C8102E}
+  .rmrow{display:flex;align-items:baseline;gap:8px;padding:7px 0;border-top:2px solid #e3eaf1;flex-wrap:wrap}
+  .rmrow .nm{font-weight:800;font-size:1.05rem}
+  .rmrow .v{font-weight:900;font-size:1.3rem;margin-left:auto}
+  details.more{margin-top:10px}
+  details.more summary{font-size:1.05rem;font-weight:900;color:#C8102E;cursor:pointer;list-style:none;padding:6px 0}
+  details.more summary::-webkit-details-marker{display:none}
+  details.more summary::after{content:" ▾"}
+  details.more[open] summary::after{content:" ▴"}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:14px}
+  a.btn{display:block;background:#fff;border:3px solid #C8102E;border-radius:16px;padding:16px 12px;text-align:center;text-decoration:none;color:#16202b;box-shadow:0 1px 4px rgba(20,30,45,.08)}
+  a.btn:active{background:#fdeef0}
+  a.btn .t{display:block;font-size:1.4rem;font-weight:900}
+  a.btn .d{display:block;margin-top:4px;font-size:.9rem;font-weight:700;color:#5a6a7a}
+  label.f{display:block;font-size:1rem;font-weight:800;margin:10px 0 6px}
+  input[type=search],select{width:100%;font-size:1.2rem;font-weight:700;padding:12px;border:2px solid #b9c6d4;border-radius:12px;background:#fff;color:#16202b}
+  .warn{font-size:1.05rem;font-weight:800;color:#C8102E;line-height:1.6}
+  ul.plain{margin:6px 0;padding-left:1.2em;font-weight:700;line-height:1.7}
+  @media (max-width:480px){ .who{font-size:1.7rem} .big{font-size:1.8rem} .tile .val{font-size:1.6rem} }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="top">
+      <a class="back" href="home.html">← ホーム</a>
+      <h1>SWIM IQ 選手画面</h1>
+      <div class="date" id="date"></div>
+    </div>
+    <div class="who" id="who">選手を選んでください</div>
+  </header>
+
+  <section class="card" id="pickerCard">
+    <details id="picker" open>
+      <summary style="font-size:1.25rem;font-weight:900;color:#C8102E;cursor:pointer;list-style:none">選手を選ぶ・変える</summary>
+      <label class="f" for="q">名前で探す</label>
+      <input type="search" id="q" placeholder="例：松浦" autocomplete="off">
+      <label class="f" for="sel">選手（学年別）</label>
+      <select id="sel" size="1"></select>
+      <p class="warn" id="rosterNote" hidden>選手名簿を読み込めませんでした。再読み込みしてください。</p>
+    </details>
+  </section>
+
+  <main id="main"></main>
+
+  <nav class="grid" id="links" hidden>
+    <a class="btn" id="lnkKarte" href="karte.html"><span class="t">カルテ</span><span class="d">ベストタイム・大会記録</span></a>
+    <a class="btn" id="lnkStrength" href="strength.html"><span class="t">ストレングス</span><span class="d">筋力・推定1RM</span></a>
+    <a class="btn" id="lnkMenu" href="swim_menu_studio.html"><span class="t">メニュー</span><span class="d">練習メニュー作成</span></a>
+    <a class="btn" id="lnkDrills" href="drills.html"><span class="t">ドリル</span><span class="d">ドリル集・動画</span></a>
+  </nav>
+
+  <section class="card">
+    <details class="more" style="margin-top:0">
+      <summary>数字の出どころ</summary>
+      <ul class="plain">
+        <li>ベストタイム：この端末のカルテの大会記録から。リレーは除きます。</li>
+        <li>推定1RM：この端末のストレングスの記録から。これまでの最高の推定1RM（基準1RM）を出します。</li>
+        <li>今週の練習量：練習メニューアプリが判定した距離と速い部分の集計から。今週は月曜から日曜までで、その週のメニュー全体の量です。選手が入っている列だけを数えます。</li>
+        <li>未入力：コーチが送ったメニューの日付に、記録が届いているかで見ます。</li>
+      </ul>
+      <p class="sub">この画面は読み取り専用です。各アプリの記録は書き換えません。記録がない項目は「記録なし」と出します。</p>
+    </details>
+  </section>
+</div>
+
+<script src="swimiq-core.js"></script>
+<script>
+'use strict';
+/* 選手画面（2027-01-01）：選んだ選手の今を1画面で見る。
+   データは端末内の各アプリの保存データから読み取り専用で集める。
+   - カルテ swimiqKarte_v1（選手IDで引く）
+   - ストレングス swimiqNote_v1（コーチ端末は取り込んだ記録 db.team.rows、
+     選手本人の端末は db.days。名前の表記ゆれは共通部品の正規化で照合）
+   - メニュー swimiq_menu_summary_v1（メニューアプリ自身が判定した集計。
+     判定を二重に作らないため、ここでは集計結果だけを読む）
+   - ドリルは選手別の課題データが無いため「記録なし」＋導線のみ。 */
+var SwimIQ = window.SwimIQ || null;
+
+function esc(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){
+  return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+function lsJSON(key){ try{ var v = JSON.parse(localStorage.getItem(key) || 'null');
+  return (v && typeof v === 'object') ? v : null; }catch(e){ return null; } }
+function normName(n){
+  if(SwimIQ && typeof SwimIQ.normalizeName === 'function') return SwimIQ.normalizeName(n);
+  return String(n == null ? '' : n).replace(/[\s　]+/g, '');
+}
+function gradeLabel(g){
+  if(g === '院') return '大学院生';
+  if(g === '社会') return '社会人';
+  if(g === undefined || g === null || g === '') return '';
+  return g + '年';
+}
+function pad2(n){ return (n < 10 ? '0' : '') + n; }
+function ymd(d){ return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()); }
+function todayYmd(){ return ymd(new Date()); }
+function addDaysStr(s, n){ var p = s.split('-'); var d = new Date(Number(p[0]), Number(p[1]) - 1, Number(p[2]));
+  d.setDate(d.getDate() + n); return ymd(d); }
+function mondayOf(s){ var p = s.split('-'); var d = new Date(Number(p[0]), Number(p[1]) - 1, Number(p[2]));
+  d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return ymd(d); }
+function mdJP(s){ var m = String(s || '').match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+  return m ? Number(m[2]) + '月' + Number(m[3]) + '日' : String(s || ''); }
+function fmtNum(n){ return Number(n).toLocaleString('ja-JP'); }
+
+/* ---------- 選手の決定（?athleteId= → 共通の選択 → ?athlete=名前） ---------- */
+var roster = (SwimIQ && SwimIQ.rosterSync) ? SwimIQ.rosterSync() : [];
+var athlete = null;
+function pickAthlete(){
+  var q = new URLSearchParams(location.search);
+  var id = q.get('athleteId'), name = q.get('athlete');
+  var a = null;
+  if(id && SwimIQ && SwimIQ.byId) a = SwimIQ.byId(id);
+  if(!a && id) a = roster.filter(function(x){ return x.id === id; })[0] || null;
+  if(!a){
+    var sel = (SwimIQ && SwimIQ.getSelection) ? SwimIQ.getSelection() : null;
+    if(sel && sel.id){
+      a = (SwimIQ && SwimIQ.byId) ? SwimIQ.byId(sel.id) : null;
+      if(!a) a = roster.filter(function(x){ return x.id === sel.id; })[0] || null;
+      if(!a && sel.name) a = { id: sel.id, name: sel.name, grade: sel.grade };
+    }else if(sel && sel.name){
+      a = { id: null, name: sel.name, grade: sel.grade };
+    }
+  }
+  if(!a && name){
+    a = roster.filter(function(x){ return normName(x.name) === normName(name); })[0] ||
+        { id: null, name: name };
+  }
+  athlete = a;
+  return a;
+}
+
+/* ---------- ベストタイム（カルテ） ---------- */
+var ROUND_WORDS = ['決勝スイムオフ','スイムオフ','タイム決勝','準決勝','B決勝','予選','決勝'];
+var STROKE_ORDER = ['自由形','背泳ぎ','平泳ぎ','バタフライ','個人メドレー'];
+function compRound(ev){ var s = String(ev || '');
+  for(var i = 0; i < ROUND_WORDS.length; i++){ var w = ROUND_WORDS[i];
+    if(s.length > w.length && s.slice(-w.length) === w) return w; } return ''; }
+function compBaseEvent(ev){ var s = String(ev || ''); var r = compRound(s);
+  return r ? s.slice(0, s.length - r.length).replace(/\s+$/, '') : s; }
+function extractTimeStr(s){ var m = String(s == null ? '' : s).match(/\d{1,2}:\d{2}\.\d+|\d+\.\d+/);
+  return m ? m[0] : ''; }
+function timeToCs(s){ var m = String(s == null ? '' : s).match(/^(?:(\d+):)?(\d{1,2})\.(\d{2})$/);
+  if(!m) return null; return (Number(m[1] || 0) * 60 + Number(m[2])) * 100 + Number(m[3]); }
+function compCourse(c){ if(c.course === '長水路' || c.course === '短水路') return c.course;
+  var s = (c.name || '') + ' ' + (c.level || '');
+  if(/25\s*[mｍ]|短水路/.test(s)) return '短水路'; return ''; }
+function isRelayComp(c){ var b = compBaseEvent(c.event);
+  return b.indexOf('リレー') >= 0 || /\d+x\d+m/.test(b); }
+function compStrokeDist(c){ var b = compBaseEvent(c.event).replace(/^(女子|男子)/, '');
+  var m = b.match(/^(\d+)\s*m\s*(.+)$/); if(!m) return null;
+  var st = m[2].replace(/\s+/g, '');
+  if(STROKE_ORDER.indexOf(st) < 0) return null;
+  return { dist: Number(m[1]), stroke: st }; }
+function daysSinceDate(dateStr){
+  var m = String(dateStr || '').match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/); if(!m) return null;
+  var y = Number(m[1]), mo = Number(m[2]), d = Number(m[3]);
+  var t = new Date();
+  var a = Date.UTC(y, mo - 1, d), b = Date.UTC(t.getFullYear(), t.getMonth(), t.getDate());
+  var chk = new Date(a);
+  if(chk.getUTCFullYear() !== y || chk.getUTCMonth() !== mo - 1 || chk.getUTCDate() !== d) return null;
+  return Math.round((b - a) / 86400000);
+}
+function elapsedLabel(days){ if(days == null) return '';
+  if(days < 0) return (-days) + '日後';
+  if(days === 0) return '今日';
+  if(days === 1) return '1日前';
+  if(days >= 365){ var yy = Math.floor(days / 365), mm = Math.floor((days - yy * 365) / 30);
+    return days + '日前（' + yy + '年' + (mm ? mm + 'か月' : '') + '）'; }
+  return days + '日前'; }
+function elapsedClass(days){ if(days == null || days < 180) return '';
+  return days >= 365 ? ' older' : ' old'; }
+
+/* カルテと同じ判定：種目・距離・水路ごとに最速（総合。リレー除く） */
+function bestTimesOf(comps){
+  var byStroke = {};
+  (comps || []).forEach(function(c){
+    var b = compBaseEvent(c.event);
+    if(b.indexOf('リレー') >= 0 || b.indexOf('×') >= 0 || isRelayComp(c)) return;
+    var sd = compStrokeDist(c); if(!sd) return;
+    var cs = timeToCs(extractTimeStr(c.result)); if(cs == null) return;
+    var course = compCourse(c);
+    var sm = byStroke[sd.stroke] = byStroke[sd.stroke] || {};
+    var dm = sm[sd.dist] = sm[sd.dist] || {};
+    if(!dm[course] || cs < dm[course].cs)
+      dm[course] = { cs: cs, str: extractTimeStr(c.result), date: c.date || '' };
+  });
+  var out = [];
+  var courseRank = function(course){ return course === '長水路' ? 0 : (course === '短水路' ? 1 : 2); };
+  STROKE_ORDER.forEach(function(st){
+    var sm = byStroke[st]; if(!sm) return;
+    var entries = [];
+    Object.keys(sm).map(Number).sort(function(x, y){ return x - y; }).forEach(function(d){
+      var dm = sm[d];
+      var labeled = ('長水路' in dm) || ('短水路' in dm);
+      ['長水路','短水路',''].forEach(function(course){
+        if(!dm[course]) return;
+        if(course === '' && labeled) return;
+        entries.push({ dist: d, course: course, str: dm[course].str, date: dm[course].date || '' });
+      });
+    });
+    entries.sort(function(x, y){ return (x.dist - y.dist) || (courseRank(x.course) - courseRank(y.course)); });
+    if(entries.length) out.push({ stroke: st, entries: entries });
+  });
+  return out;
+}
+
+function karteAthlete(){
+  var db = lsJSON('swimiqKarte_v1');
+  if(!db || !Array.isArray(db.athletes)) return null;
+  var a = null;
+  if(athlete.id) a = db.athletes.filter(function(x){ return x.id === athlete.id; })[0] || null;
+  if(!a) a = db.athletes.filter(function(x){
+    return normName(x.name) === normName(athlete.name); })[0] || null;
+  return a;
+}
+
+function bestHTML(){
+  var ka = karteAthlete();
+  var h = '<section class="card"><h2>ベストタイム</h2>';
+  if(!ka || !Array.isArray(ka.comps) || !ka.comps.length){
+    return h + '<p class="none">記録なし</p>' +
+      '<p class="sub">この端末のカルテに大会記録がありません。</p></section>';
+  }
+  var groups = bestTimesOf(ka.comps);
+  if(!groups.length){
+    return h + '<p class="none">記録なし</p>' +
+      '<p class="sub">ベストタイムとして読める記録がありません。</p></section>';
+  }
+  var lastBest = null;
+  groups.forEach(function(g){ g.entries.forEach(function(e){
+    var dd = daysSinceDate(e.date);
+    if(dd != null && (!lastBest || e.date > lastBest.date)) lastBest = { date: e.date, days: dd };
+  }); });
+  if(lastBest){
+    h += '<div class="big">最後のベスト更新 ' + esc(elapsedLabel(lastBest.days)) +
+      ' <small>（' + esc(mdJP(lastBest.date)) + '）</small></div>';
+  }else{
+    h += '<p class="sub">ベストの日付が分かりません。</p>';
+  }
+  var rows = [];
+  groups.forEach(function(g){ g.entries.forEach(function(e){
+    var dd = daysSinceDate(e.date);
+    rows.push('<div class="btrow"><span class="ev">' + esc(g.stroke) + ' ' + e.dist + 'm' +
+      (e.course ? ' ' + esc(e.course) : '') + '</span>' +
+      '<span class="tm">' + esc(e.str) + '</span>' +
+      (dd != null ? '<span class="age' + elapsedClass(dd) + '">' +
+        esc(mdJP(e.date)) + '・' + esc(elapsedLabel(dd)) + '</span>' : '') + '</div>');
+  }); });
+  var SHOW = 6;
+  h += rows.slice(0, SHOW).join('');
+  if(rows.length > SHOW){
+    h += '<details class="more"><summary>ほかのベストタイム（' + (rows.length - SHOW) + '件）</summary>' +
+      rows.slice(SHOW).join('') + '</details>';
+  }
+  return h + '</section>';
+}
+
+/* ---------- 推定1RM・未入力（ストレングス） ---------- */
+var BIG3 = [
+  { name: 'ベンチプレス', ids: ['b_bench'] },
+  { name: 'スクワット', ids: ['l_bsq', 'gy_EX0068'] },
+  { name: 'デッドリフト', ids: ['gy_EX0256', 'l_trap'] }
+];
+function shortExName(n){ return String(n || '').split('（')[0].split('(')[0]; }
+function rowDateOf(x){
+  var v = String(x['日付'] || '').trim();
+  if(/^\d{4}-\d{2}-\d{2}T/.test(v)){ var d = new Date(v); if(!isNaN(d)) return ymd(d); }
+  return v.slice(0, 10);
+}
+function exclKeyOf(x){
+  var u = String(x['uid'] || '').trim();
+  if(u) return 'u:' + u;
+  return 'c:' + [String(x['選手'] || '').trim(), rowDateOf(x) || '',
+    String(x['種目ID'] || ''), String(x['種目'] || ''), String(x['推定1RM'] || '')].join('|');
+}
+var PART_RE = /プッシュアップ|腕立て/;
+/* コーチ端末：取り込んだ記録（db.team.rows）から、この選手の行だけ。
+   ストレングス本体と同じく、無効・訂正・集計除外を反映する。 */
+function coachRows(db){
+  var rows = ((db.team || {}).rows || []).filter(function(x){
+    return normName(x['選手']) === normName(athlete.name);
+  });
+  var excl = db.exclMap || {}, corr = db.corrMap || {};
+  return rows.filter(function(x){
+    var k = String(x['種類']);
+    return k !== 'メニュー' && k !== '登録' && k !== 'コーチ許可' &&
+           k !== 'コーチ希望' && k !== '無効' && k !== '訂正';
+  }).map(function(x){
+    var c = corr[exclKeyOf(x)];
+    if(c && String(x['種類']) === '記録'){
+      x = Object.assign({}, x, { 'セットの内容': c.sets,
+        '動かした重さkg': c.vol, '推定1RM': c.e1rm });
+    }
+    if(PART_RE.test(String(x['種目'] || '')) && x['推定1RM'] !== '' && x['推定1RM'] != null){
+      x = Object.assign({}, x, { '推定1RM': '' });
+    }
+    return x;
+  }).filter(function(x){ return !excl[exclKeyOf(x)]; });
+}
+function e1rmOf(w, r){ w = Number(w); r = Number(r);
+  if(!(w > 0) || !(r > 0)) return null;
+  if(r === 1) return w;
+  if(r > 10) return null;
+  return Math.round(w * (1 + r / 30) * 2) / 2; }
+
+/* 推定1RMの集計。返り値 {big3:[{name,best,date}], others:[{name,best,latest,latestDate}], src} */
+function strengthSummary(){
+  var db = lsJSON('swimiqNote_v1');
+  if(!db) return null;
+  var rows = coachRows(db);
+  var recs = rows.filter(function(x){
+    return String(x['種類']) === '記録' && Number(x['推定1RM']) > 0; });
+  if(recs.length){
+    var big3 = BIG3.map(function(l){
+      var best = null;
+      recs.forEach(function(x){
+        if(l.ids.indexOf(String(x['種目ID'] || '')) < 0) return;
+        var v = Number(x['推定1RM']), k = rowDateOf(x);
+        if(!best || v > best.best) best = { name: l.name, best: v, date: k };
+      });
+      return best || { name: l.name, best: null, date: '' };
+    });
+    var byName = {};
+    recs.forEach(function(x){
+      var nm = shortExName(x['種目']); if(!nm) return;
+      var v = Number(x['推定1RM']), k = rowDateOf(x);
+      var cur = byName[nm] = byName[nm] || { name: nm, best: 0, latest: 0, latestDate: '' };
+      if(v > cur.best) cur.best = v;
+      if(k >= cur.latestDate){ cur.latestDate = k; cur.latest = v; }
+    });
+    var bigNames = {};
+    BIG3.forEach(function(l){ bigNames[l.name] = 1; });
+    var others = Object.keys(byName).map(function(k){ return byName[k]; })
+      .filter(function(o){ return !bigNames[o.name]; })
+      .sort(function(a, b){ return a.latestDate < b.latestDate ? 1 :
+        a.latestDate > b.latestDate ? -1 : a.name.localeCompare(b.name, 'ja'); });
+    return { big3: big3, others: others, src: 'coach', db: db, rows: rows };
+  }
+  /* 選手本人の端末：db.me がこの選手で、自分の記録（db.days）がある場合。
+     種目名は持っていないため、主要3種目（種目IDで引ける分）だけ出す。 */
+  if(db.me && normName(db.me) === normName(athlete.name) && db.days){
+    var big3own = BIG3.map(function(l){
+      var best = null;
+      Object.keys(db.days).sort().forEach(function(k){
+        var d = db.days[k];
+        if(!d || !d.finished || !Array.isArray(d.rows)) return;
+        d.rows.forEach(function(r){
+          if(r.status !== 'done' || l.ids.indexOf(r.exId) < 0) return;
+          var sets = (r.setList && r.setList.length) ? r.setList :
+            [{ w: Number(r.kg) || 0, r: Number(r.reps) || 0 }];
+          sets.forEach(function(s){
+            var v = e1rmOf(s.w, s.r);
+            if(v != null && (!best || v > best.best)) best = { name: l.name, best: v, date: k };
+          });
+        });
+      });
+      return best || { name: l.name, best: null, date: '' };
+    });
+    if(big3own.some(function(b){ return b.best != null; })){
+      return { big3: big3own, others: [], src: 'own', db: db, rows: [] };
+    }
+  }
+  return { big3: BIG3.map(function(l){ return { name: l.name, best: null, date: '' }; }),
+           others: [], src: 'none', db: db, rows: rows };
+}
+
+function strengthHTML(sum){
+  var h = '<section class="card"><h2>推定1RM（これまでの最高）</h2>';
+  if(!sum || sum.src === 'none'){
+    return h + '<p class="none">記録なし</p>' +
+      '<p class="sub">この端末のストレングスに、この選手の記録がありません。</p></section>';
+  }
+  h += '<div class="tiles">' + sum.big3.map(function(b){
+    return '<div class="tile"><div class="lab">' + esc(b.name) + '</div>' +
+      (b.best != null
+        ? '<div class="val">' + fmtNum(b.best) + '<small> kg</small></div>' +
+          '<div class="sub">' + esc(mdJP(b.date)) + 'の記録</div>'
+        : '<div class="val">―</div><div class="sub">記録なし</div>') + '</div>';
+  }).join('') + '</div>';
+  if(sum.others.length){
+    h += '<details class="more"><summary>ほかの種目（' + sum.others.length + '種目）</summary>' +
+      sum.others.map(function(o){
+        return '<div class="rmrow"><span class="nm">' + esc(o.name) + '</span>' +
+          '<span class="sub">最新 ' + fmtNum(o.latest) + 'kg（' + esc(mdJP(o.latestDate)) + '）</span>' +
+          '<span class="v">' + fmtNum(o.best) + ' kg</span></div>';
+      }).join('') + '</details>';
+  }
+  return h + '</section>';
+}
+
+/* 未入力：送ったメニューの日に記録が届いているか（コーチ端末）。
+   本人の端末では、終わっていない日の入力残りを見る。 */
+function pendingHTML(sum){
+  var h = '<section class="card"><h2>未入力の記録</h2>';
+  if(!sum || !sum.db){
+    return h + '<p class="none">分かりません</p>' +
+      '<p class="sub">この端末にストレングスの記録がありません。</p></section>';
+  }
+  var db = sum.db, today = todayYmd();
+  if(sum.src === 'own' || (db.me && normName(db.me) === normName(athlete.name) && db.days &&
+      !(db.sentMenus || []).length)){
+    var days = Object.keys(db.days || {}).filter(function(k){
+      var d = db.days[k];
+      return k <= today && d && Array.isArray(d.rows) && d.rows.length && !d.finished &&
+        d.rows.some(function(r){ return !r.status; });
+    }).sort();
+    if(!days.length) return h + '<p class="big">なし</p>' +
+      '<p class="sub">入力が終わっていない日はありません。</p></section>';
+    return h + '<p class="big">' + days.length + '<small> 日分</small></p>' +
+      '<p class="sub">入力が終わっていない日：' +
+      days.map(function(k){ return esc(mdJP(k)); }).join('、') + '</p></section>';
+  }
+  var sent = (db.sentMenus || []).filter(function(m){
+    return m && !m.cancel && m.date && m.date <= today && m.date >= addDaysStr(today, -14) &&
+      Array.isArray(m.to) && m.to.some(function(n){ return normName(n) === normName(athlete.name); });
+  });
+  if(!sent.length){
+    return h + '<p class="none">分かりません</p>' +
+      '<p class="sub">直近2週間で、この選手へ送ったメニューの記録がこの端末にありません。</p></section>';
+  }
+  var doneDates = {};
+  (sum.rows || []).forEach(function(x){
+    var k = String(x['種類']);
+    if(k === '練習' || k === '記録') doneDates[rowDateOf(x)] = 1;
+  });
+  var miss = sent.filter(function(m){ return !doneDates[m.date]; })
+    .map(function(m){ return m.date; }).sort();
+  /* 同じ日に複数送っていても1日として数える */
+  miss = miss.filter(function(d, i){ return miss.indexOf(d) === i; });
+  if(!miss.length) return h + '<p class="big">なし</p>' +
+    '<p class="sub">送ったメニューの記録は届いています（直近2週間）。</p></section>';
+  return h + '<p class="big">' + miss.length + '<small> 日分</small></p>' +
+    '<p class="sub">送ったメニューの記録が届いていない日：' +
+    miss.map(function(k){ return esc(mdJP(k)); }).join('、') + '</p></section>';
+}
+
+/* ---------- 今週の練習量（メニュー集計） ---------- */
+function weekHTML(){
+  var h = '<section class="card"><h2>今週の練習量</h2>';
+  var sum = lsJSON('swimiq_menu_summary_v1');
+  var mon = mondayOf(todayYmd()), sun = addDaysStr(mon, 6);
+  h += '<p class="sub" style="margin:0 0 6px">' + esc(mdJP(mon)) + '（月）〜' +
+    esc(mdJP(sun)) + '（日）のメニュー</p>';
+  if(!sum || !Array.isArray(sum.menus)){
+    return h + '<p class="none">記録なし</p>' +
+      '<p class="sub">まだ集計がありません。練習メニューアプリを一度開くと集計されます。</p></section>';
+  }
+  var dist = 0, fast = 0, sessions = 0, byDay = {};
+  sum.menus.forEach(function(m){
+    if(!m || m.date < mon || m.date > sun) return;
+    (m.panels || []).forEach(function(p){
+      var persons = Array.isArray(p.persons) ? p.persons : [];
+      var hit = persons.some(function(n){ return normName(n) === normName(athlete.name); });
+      if(!hit || !(p.dist > 0)) return;
+      dist += p.dist; fast += (p.fast || 0); sessions++;
+      var d = byDay[m.date] = byDay[m.date] || { dist: 0, fast: 0, n: 0 };
+      d.dist += p.dist; d.fast += (p.fast || 0); d.n++;
+    });
+  });
+  if(!sessions){
+    return h + '<p class="none">記録なし</p>' +
+      '<p class="sub">今週のメニューに、この選手が入っている列がありません。</p></section>';
+  }
+  var pct = dist > 0 ? Math.round(fast / dist * 100) : 0;
+  h += '<div class="tiles">' +
+    '<div class="tile"><div class="lab">総距離</div><div class="val">' + fmtNum(dist) +
+      '<small> m</small></div><div class="sub">' + sessions + '回分</div></div>' +
+    '<div class="tile"><div class="lab">速い部分</div><div class="val">' + fmtNum(fast) +
+      '<small> m</small></div><div class="sub">総距離の' + pct + '%</div></div></div>';
+  var days = Object.keys(byDay).sort();
+  h += '<details class="more"><summary>日ごとの内訳</summary>' + days.map(function(k){
+    var d = byDay[k];
+    return '<div class="rmrow"><span class="nm">' + esc(mdJP(k)) + '</span>' +
+      '<span class="sub">速い部分 ' + fmtNum(d.fast) + 'm</span>' +
+      '<span class="v">' + fmtNum(d.dist) + ' m</span></div>';
+  }).join('') + '</details>';
+  if(sum.at){
+    var at = new Date(sum.at);
+    if(!isNaN(at)) h += '<p class="sub">集計は' + (at.getMonth() + 1) + '月' + at.getDate() +
+      '日にメニューアプリで作られたものです。メニューを直したら、メニューアプリを開き直すと新しくなります。</p>';
+  }
+  return h + '</section>';
+}
+
+function drillHTML(){
+  return '<section class="card"><h2>ドリル課題</h2>' +
+    '<p class="none">記録なし</p>' +
+    '<p class="sub">ドリルアプリには選手別の課題の記録がまだありません。下の「ドリル」からドリル集を開けます。</p></section>';
+}
+
+/* ---------- 表示 ---------- */
+function gradeOf(a){ return gradeLabel(a && a.grade); }
+function render(){
+  var now = new Date();
+  var wd = ['日','月','火','水','木','金','土'][now.getDay()];
+  document.getElementById('date').textContent =
+    now.getFullYear() + '年' + (now.getMonth() + 1) + '月' + now.getDate() + '日（' + wd + '）';
+  var who = document.getElementById('who');
+  var main = document.getElementById('main');
+  var links = document.getElementById('links');
+  if(!athlete){
+    who.textContent = '選手を選んでください';
+    main.innerHTML = '';
+    links.hidden = true;
+    document.getElementById('picker').open = true;
+    return;
+  }
+  who.innerHTML = esc(athlete.name) +
+    (gradeOf(athlete) ? ' <span class="grade">（' + esc(gradeOf(athlete)) + '）</span>' : '');
+  document.getElementById('picker').open = false;
+  var sum = strengthSummary();
+  main.innerHTML = bestHTML() + strengthHTML(sum) + weekHTML() + drillHTML() + pendingHTML(sum);
+  var q = athlete.id ? '?athleteId=' + encodeURIComponent(athlete.id)
+                     : '?athlete=' + encodeURIComponent(athlete.name);
+  document.getElementById('lnkKarte').href = 'karte.html' + q;
+  document.getElementById('lnkStrength').href = 'strength.html' + q;
+  document.getElementById('lnkMenu').href = 'swim_menu_studio.html' + q;
+  document.getElementById('lnkDrills').href = 'drills.html';
+  links.hidden = false;
+}
+
+/* ---------- 選手選択 ---------- */
+var selEl = document.getElementById('sel');
+var qEl = document.getElementById('q');
+function buildOptions(filter){
+  var groups = {};
+  roster.forEach(function(a){
+    if(filter && a.name.indexOf(filter) < 0) return;
+    (groups[a.grade] = groups[a.grade] || []).push(a);
+  });
+  var order = [4, 3, 2, 1, '院', '社会'];
+  var h = '<option value="">（選んでください）</option>';
+  order.forEach(function(g){
+    if(!groups[g]) return;
+    h += '<optgroup label="' + gradeLabel(g) + '">';
+    groups[g].forEach(function(a){
+      h += '<option value="' + esc(a.id) + '">' + esc(a.name) + '</option>';
+    });
+    h += '</optgroup>';
+  });
+  selEl.innerHTML = h;
+  if(athlete && athlete.id) selEl.value = athlete.id;
+}
+selEl.addEventListener('change', function(){
+  var id = selEl.value;
+  if(!id) return;
+  var a = roster.filter(function(x){ return x.id === id; })[0];
+  if(!a) return;
+  athlete = a;
+  if(SwimIQ && SwimIQ.setSelection) SwimIQ.setSelection(a);
+  render();
+});
+qEl.addEventListener('input', function(){ buildOptions(qEl.value.trim()); });
+
+pickAthlete();
+buildOptions('');
+render();
+if(SwimIQ && SwimIQ.loadRoster){
+  SwimIQ.loadRoster().then(function(list){
+    if(Array.isArray(list) && list.length){
+      roster = list;
+      document.getElementById('rosterNote').hidden = true;
+      if(!athlete) pickAthlete();
+      buildOptions(qEl.value.trim());
+      render();
+    }else{
+      document.getElementById('rosterNote').hidden = roster.length > 0;
+    }
+  }).catch(function(){});
+  if(SwimIQ.autoBackup) SwimIQ.autoBackup().catch(function(){});
+}
+</script>
+</body>
+</html>

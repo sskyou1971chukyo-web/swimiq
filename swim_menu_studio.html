@@ -12165,5 +12165,78 @@ document.addEventListener('DOMContentLoaded', init);
   window.__wcUpdate = update; /* テスト用 */
 })();
 </script>
+<script src="swimiq-core.js"></script>
+<script>
+/* SWIM IQ土台（2027-01-01）：共通部品 swimiq-core.js との連携。
+   - ?athleteId=ID（k/x番号）を名簿で名前へ解決し、対象選択（チーム・選手）に
+     その選手がいれば選んだ状態にする（いなければ何もしない）。旧 ?athlete=名前 も受ける。
+   - S.athleteIds 対応表：settings.clsMembers / teamMembers / S.athletes の名前を
+     名簿と照合し、取れない名前は reportUnmatched('メニュー', [...]) で残す。
+     対応表は追加のみで、既存の判定・ドライランド枠・保存形式は変えない。
+   - core が読めない場合（ファイル版など）は従来どおり動く（?athlete= のみ有効）。 */
+(function(){
+  function core(){ return (typeof SwimIQ !== 'undefined' && SwimIQ) ? SwimIQ : null; }
+  function norm(t){ return String(t).replace(/[\s　]/g, ''); }
+  function applyName(name){
+    if(!name || typeof S === 'undefined') return;
+    var hit = (Array.isArray(S.athletes) ? S.athletes : []).find(function(a){ return a && norm(a.name) === norm(name); });
+    if(!hit) return;
+    if(typeof fillTargetSelect === 'function') fillTargetSelect('a:' + hit.name);
+  }
+  function applyParam(){
+    try{
+      var q = new URLSearchParams(location.search);
+      var id = q.get('athleteId'), c = core();
+      if(id && c && typeof c.byId === 'function'){
+        var a = c.byId(id);
+        if(a && a.name){ applyName(a.name); return; }
+      }
+      applyName(q.get('athlete'));
+    }catch(e){}
+  }
+  function buildAthleteIds(roster){
+    var c = core();
+    if(!c || typeof c.byName !== 'function' || !Array.isArray(roster) || !roster.length) return;
+    if(typeof S === 'undefined') return;
+    var names = [], seen = {};
+    function add(n){ n = String(n == null ? '' : n).trim();
+      if(n && !seen[n]){ seen[n] = 1; names.push(n); } }
+    var st = S.settings || {};
+    [st.clsMembers, st.teamMembers].forEach(function(o){
+      if(o && typeof o === 'object') Object.keys(o).forEach(function(k){
+        if(Array.isArray(o[k])) o[k].forEach(add);
+      });
+    });
+    (Array.isArray(S.athletes) ? S.athletes : []).forEach(function(a){ if(a) add(a.name); });
+    var map = {}, unmatched = [];
+    names.forEach(function(n){
+      var a = c.byName(n);
+      if(a && a.id) map[n] = a.id; else unmatched.push(n);
+    });
+    if(JSON.stringify(S.athleteIds || null) !== JSON.stringify(map)){
+      S.athleteIds = map;
+      if(typeof saveNow === 'function') saveNow();
+    }
+    if(unmatched.length && typeof c.reportUnmatched === 'function')
+      c.reportUnmatched('メニュー', unmatched);
+  }
+  try{
+    if(typeof S === 'undefined') return;
+    var c = core();
+    applyParam();
+    if(c){
+      var sync = (typeof c.rosterSync === 'function') ? c.rosterSync() : [];
+      if(Array.isArray(sync) && sync.length) buildAthleteIds(sync);
+      if(typeof c.loadRoster === 'function')
+        Promise.resolve(c.loadRoster()).then(function(roster){
+          if(Array.isArray(roster) && roster.length){ buildAthleteIds(roster); applyParam(); }
+        }).catch(function(){});
+      if(typeof c.autoBackup === 'function'){
+        var bp = c.autoBackup(); if(bp && typeof bp.catch === 'function') bp.catch(function(){});
+      }
+    }
+  }catch(e){}
+})();
+</script>
 </body>
 </html>

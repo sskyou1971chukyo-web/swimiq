@@ -4831,21 +4831,81 @@ try{ if(db.ready) render(false); }catch(e){}
 
 </script>
 
+<script src="swimiq-core.js"></script>
 <script>
-/* SWIM IQ統合ホーム（home.html）からの選手引き継ぎ（2027-01-01追加）。
-   ?athlete=名前 で開き、その名前が選手名簿（db.names）にあれば、
-   提案・カレンダーの対象選手を最初からその選手にする。 */
+/* SWIM IQ土台（2027-01-01）：共通部品 swimiq-core.js との連携。
+   - ?athleteId=ID（k/x番号）を名簿で名前へ解決し、旧 ?athlete=名前 と同じ
+     引き継ぎ（db.prop.name / db.acal.name）を ID 経由で行う。旧パラメータも受ける。
+   - 名前→ID対応表 db.athleteIds を作る：db.names と db.team.rows の選手名を
+     名簿と照合し、対応が取れた名前だけ {名前: id} を保存する。取れない名前は
+     記録を消さず、reportUnmatched('ストレングス', [...]) で残す。
+   - 内部の記録キー（シート行の選手名など）は互換のため名前のまま変えない
+     （処方計算・同期を壊さないため）。ID は対応表として横に持つだけ。
+   - core が読めない場合（ファイル版など）は従来どおり動く（?athlete= のみ有効）。 */
 (function(){
-  try{
-    var name = new URLSearchParams(location.search).get('athlete');
-    if(!name || typeof db === 'undefined') return;
-    var norm = function(s){ return String(s).replace(/[\s　]/g, ''); };
+  function core(){ return (typeof SwimIQ !== 'undefined' && SwimIQ) ? SwimIQ : null; }
+  function norm(t){ return String(t).replace(/[\s　]/g, ''); }
+  var paramApplied = false;
+  function applyName(name){
+    if(paramApplied || !name || typeof db === 'undefined') return;
     var hit = (db.names || []).find(function(n){ return norm(n) === norm(name); });
     if(!hit) return;
     db.prop = db.prop || {}; db.prop.name = hit;
     db.acal = db.acal || {}; db.acal.name = hit;
+    paramApplied = true;
     if(typeof save === 'function') save();
     if(typeof render === 'function' && db.ready) render(false);
+  }
+  function applyParam(){
+    try{
+      var q = new URLSearchParams(location.search);
+      var id = q.get('athleteId'), c = core();
+      if(id && c && typeof c.byId === 'function'){
+        var a = c.byId(id);
+        if(a && a.name){ applyName(a.name); return; }
+      }
+      applyName(q.get('athlete'));
+    }catch(e){}
+  }
+  function buildAthleteIds(roster){
+    var c = core();
+    if(!c || typeof c.byName !== 'function' || !Array.isArray(roster) || !roster.length) return;
+    if(typeof db === 'undefined') return;
+    var names = [], seen = {};
+    function add(n){ n = String(n == null ? '' : n).trim();
+      if(n && !seen[n]){ seen[n] = 1; names.push(n); } }
+    (db.names || []).forEach(add);
+    ((db.team && db.team.rows) || []).forEach(function(x){
+      var n = String((x && x['選手']) || '').trim();
+      if(n && n.indexOf('__') !== 0 && String(x['種類']) !== 'メニュー') add(n);
+    });
+    var map = {}, unmatched = [];
+    names.forEach(function(n){
+      var a = c.byName(n);
+      if(a && a.id) map[n] = a.id; else unmatched.push(n);
+    });
+    if(JSON.stringify(db.athleteIds || null) !== JSON.stringify(map)){
+      db.athleteIds = map;
+      if(typeof save === 'function') save();
+    }
+    if(unmatched.length && typeof c.reportUnmatched === 'function')
+      c.reportUnmatched('ストレングス', unmatched);
+  }
+  try{
+    if(typeof db === 'undefined') return;
+    var c = core();
+    applyParam();
+    if(c){
+      var sync = (typeof c.rosterSync === 'function') ? c.rosterSync() : [];
+      if(Array.isArray(sync) && sync.length) buildAthleteIds(sync);
+      if(typeof c.loadRoster === 'function')
+        Promise.resolve(c.loadRoster()).then(function(roster){
+          if(Array.isArray(roster) && roster.length){ buildAthleteIds(roster); applyParam(); }
+        }).catch(function(){});
+      if(typeof c.autoBackup === 'function'){
+        var bp = c.autoBackup(); if(bp && typeof bp.catch === 'function') bp.catch(function(){});
+      }
+    }
   }catch(e){}
 })();
 </script>

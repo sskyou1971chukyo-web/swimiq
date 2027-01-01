@@ -26,6 +26,21 @@
   .selname{font-size:1.4rem;font-weight:900}
   button.clear{font-size:1rem;font-weight:800;padding:10px 16px;border:2px solid #b9c6d4;border-radius:999px;background:#fff;color:#16202b}
   .note{font-size:.9rem;font-weight:600;color:#5a6a7a;line-height:1.6;margin-top:10px}
+  .warn{font-size:1rem;font-weight:800;color:#C8102E;line-height:1.6;margin-top:10px}
+  details.card summary{font-size:1.25rem;font-weight:900;color:#C8102E;cursor:pointer;list-style:none}
+  details.card summary::-webkit-details-marker{display:none}
+  details.card summary::after{content:" ▾";font-size:1rem}
+  details.card[open] summary::after{content:" ▴"}
+  .backupInfo{font-size:1.05rem;font-weight:700;line-height:1.7;margin-top:10px}
+  button.act{font-size:1.05rem;font-weight:900;padding:12px 18px;border:3px solid #C8102E;border-radius:999px;background:#fff;color:#16202b}
+  button.act:active{background:#fdeef0}
+  label.act{display:inline-block;font-size:1.05rem;font-weight:900;padding:12px 18px;border:3px solid #C8102E;border-radius:999px;background:#fff;color:#16202b;cursor:pointer}
+  .genRow{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:10px 0;border-top:2px solid #e3eaf1}
+  .genRow .when{font-size:1.05rem;font-weight:800}
+  .genRow .size{font-size:.9rem;font-weight:700;color:#5a6a7a}
+  .genRow button{font-size:.95rem;font-weight:800;padding:8px 14px;border:2px solid #b9c6d4;border-radius:999px;background:#fff;color:#16202b}
+  .unmatched{font-size:1rem;font-weight:700;line-height:1.7;margin-top:10px}
+  .unmatched .app{font-weight:900;color:#C8102E}
   @media (max-width:480px){ a.btn .t{font-size:1.35rem} header h1{font-size:1.8rem} }
 </style>
 </head>
@@ -60,60 +75,84 @@
       <span class="selname" id="selName"></span>
       <button type="button" class="clear" id="clear">選択を外す</button>
     </div>
+    <p class="warn" id="rosterNote" hidden>選手名簿を読み込めませんでした。上のボタンはそのまま使えます。</p>
     <p class="note">選んだ選手はこの端末に保存され、カルテとストレングスを開いたときにその選手が最初から選ばれた状態になります。</p>
   </section>
+
+  <details class="card" id="backupCard">
+    <summary>データの控え</summary>
+    <div class="backupInfo" id="backupInfo">控えを確認しています…</div>
+    <div class="row">
+      <button type="button" class="act" id="exportBtn">控えを書き出す</button>
+      <label class="act" for="importFile">控えを読み戻す</label>
+      <input type="file" id="importFile" accept=".json,application/json" hidden>
+    </div>
+    <div id="genList"></div>
+    <div class="unmatched" id="unmatched"></div>
+    <p class="note">控えにはカルテ・ストレングス・メニュー・ドリルの記録と選手の選択が入ります。ドリルの動画そのものは大きさのため控えに含まれません。</p>
+  </details>
 </div>
 
+<script src="swimiq-core.js"></script>
 <script>
 'use strict';
-/* 名簿はカルテの名簿（中京大学水泳部 部員紹介 2026-04-28更新 102名＋追加10名）を元にした。
-   [学年, 名前]。学年は 1〜4、'院'、'社会'。 */
-var ROSTER = [[4, "七戸リサ"], [4, "岡部天音"], [4, "石渡遥"], [4, "松浦百愛"], [4, "大塚華蓮"], [4, "古井円花"], [4, "吉川友萌"], [4, "宮城歩優"], [4, "中嶌楓花"], [4, "椋本沙良"], [4, "長島秀哉"], [4, "川口開"], [4, "宮木宏悦"], [4, "齋藤和真"], [4, "佐藤洋輔"], [4, "三輪田理央"], [4, "宮﨑瞬"], [4, "佐和田歩夢"], [4, "進士歩夢"], [4, "石川凌久"], [4, "福浦匠翔"], [4, "羽生朝喜"], [4, "白坂大輝"], [4, "大谷勇陽"], [4, "吉田修一朗"], [4, "結城太志"], [4, "伊藤蓮"], [4, "西村佑空"], [4, "赤松奈生"], [3, "花山彩良"], [3, "谷口華"], [3, "太田紗彩"], [3, "山下冬華"], [3, "舩木果音"], [3, "松田彩花"], [3, "松野心咲"], [3, "青山怜美"], [3, "二宮陽凪"], [3, "小島光丘"], [3, "星野しづる"], [3, "山本大地"], [3, "土谷直樹"], [3, "上杉了以"], [3, "岡未来"], [3, "岩村航佑"], [3, "宮﨑珀弥"], [3, "前田悠翔"], [3, "曲山海惟"], [3, "福原悠大"], [3, "市田力哉"], [3, "芹澤麗生"], [3, "東周平"], [3, "津地佑輔"], [3, "林弘輝"], [3, "岡田弘斗"], [3, "平井然一"], [2, "山本結月"], [2, "山田菜月"], [2, "橋本沙希"], [2, "木所美音楽"], [2, "宍戸梨穂"], [2, "駿河藍"], [2, "袴田朱音"], [2, "三木奏葉"], [2, "白鳥航生"], [2, "鎌田望琥人"], [2, "須磨湧希"], [2, "比嘉功太郎"], [2, "竹村空竜"], [2, "大濱成聖"], [2, "田中大護"], [2, "鎌田諒吾"], [2, "渡邊絢斗"], [2, "野田怜穏"], [2, "松居蒼真"], [2, "長谷川陽大"], [2, "大島吏緒"], [2, "藤井優羽"], [2, "瀧内海音"], [2, "中野由基"], [2, "廣瀬陽斗"], [2, "岸本一希"], [1, "新佳乃子"], [1, "金納乙生"], [1, "古賀華泳"], [1, "宮崎愛"], [1, "長岡海涼"], [1, "森祐太"], [1, "浅野雅久"], [1, "濵田航太朗"], [1, "内村弥路"], [1, "杉浦征典"], [1, "根岸海輝"], [1, "伊藤大貴"], [1, "草場大地"], [1, "米谷空"], [1, "伊東諒悟"], [1, "酒井聖來"], [1, "樽川脩汰"], [1, "小林優心"], [1, "波多野優大"], [1, "岸本真樹"], ["院", "谷口卓"], ["社会", "相馬愛"], ["社会", "難波暉"], ["社会", "高橋美紀"], ["社会", "小島夢貴"], ["社会", "根本大雅"], ["社会", "山口秀哉"], ["社会", "内藤大翔"], ["社会", "渡邉翔太"], ["社会", "伊須新太"]];
-var KEY = 'swimiq_selected_athlete';
+/* 共通部品が読み込めなかった場合でも、ボタンと選択表示だけは壊さない */
+var SwimIQ = window.SwimIQ || {
+  loadRoster: function(){ return Promise.resolve([]); },
+  rosterSync: function(){ return []; },
+  byId: function(){ return null; },
+  getSelection: function(){
+    try{ var o = JSON.parse(localStorage.getItem('swimiq_selected_athlete') || 'null');
+         return (o && o.name) ? o : null; }catch(e){ return null; }
+  },
+  setSelection: function(o){
+    try{
+      if(o) localStorage.setItem('swimiq_selected_athlete', JSON.stringify(o));
+      else localStorage.removeItem('swimiq_selected_athlete');
+    }catch(e){}
+    return o;
+  },
+  getUnmatched: function(){ return {}; },
+  autoBackup: function(){ return Promise.resolve(false); },
+  listBackups: function(){ return Promise.resolve([]); },
+  getBackup: function(){ return Promise.resolve(null); },
+  restoreSnapshot: function(){ return Promise.reject(new Error('共通部品が読み込めていません')); },
+  exportFile: function(){ return null; }
+};
 var LASTKEY = 'swimiq_home_last';
+var roster = SwimIQ.rosterSync();
 
 function gradeLabel(g){
   if(g === '院') return '大学院生';
   if(g === '社会') return '社会人';
+  if(g === undefined || g === null || g === '') return '';
   return g + '年';
 }
 function esc(s){ return String(s).replace(/[&<>"']/g, function(c){
   return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
 
-function getSel(){
-  try{ var o = JSON.parse(localStorage.getItem(KEY) || 'null');
-       return (o && o.name) ? o : null; }catch(e){ return null; }
-}
-function setSel(o){
-  try{
-    if(o) localStorage.setItem(KEY, JSON.stringify(o));
-    else localStorage.removeItem(KEY);
-  }catch(e){}
-}
-
 var selEl = document.getElementById('sel');
 var qEl = document.getElementById('q');
 
 function buildOptions(filter){
-  var cur = getSel();
+  var cur = SwimIQ.getSelection();
   var groups = {};
-  ROSTER.forEach(function(r){
-    if(filter && r[1].indexOf(filter) < 0) return;
-    (groups[r[0]] = groups[r[0]] || []).push(r);
+  roster.forEach(function(a){
+    if(filter && a.name.indexOf(filter) < 0) return;
+    (groups[a.grade] = groups[a.grade] || []).push(a);
   });
   var order = [4,3,2,1,'院','社会'];
   var h = '<option value="">（選んでください）</option>';
   order.forEach(function(g){
     if(!groups[g]) return;
     h += '<optgroup label="' + gradeLabel(g) + '">';
-    groups[g].forEach(function(r){
-      var v = r[0] + '|' + r[1];
-      h += '<option value="' + esc(v) + '">' + esc(r[1]) + '</option>';
+    groups[g].forEach(function(a){
+      h += '<option value="' + esc(a.id) + '">' + esc(a.name) + '</option>';
     });
     h += '</optgroup>';
   });
   selEl.innerHTML = h;
-  if(cur) selEl.value = cur.grade + '|' + cur.name;
+  if(cur && cur.id) selEl.value = cur.id;
 }
 
 function render(){
@@ -122,12 +161,13 @@ function render(){
   document.getElementById('date').textContent =
     now.getFullYear() + '年' + (now.getMonth()+1) + '月' + now.getDate() + '日（' + wd + '）';
 
-  var cur = getSel();
+  var cur = SwimIQ.getSelection();
   var last = null;
   try{ last = JSON.parse(localStorage.getItem(LASTKEY) || 'null'); }catch(e){}
   var h = '';
-  if(cur){
-    h += '対象の選手：<strong>' + esc(cur.name) + '</strong>（' + gradeLabel(cur.grade) + '）<br>';
+  if(cur && cur.name){
+    h += '対象の選手：<strong>' + esc(cur.name) + '</strong>' +
+      (gradeLabel(cur.grade) ? '（' + gradeLabel(cur.grade) + '）' : '') + '<br>';
     h += '<span class="sub">カルテとストレングスは、この選手を選んだ状態で開きます。</span>';
   }else{
     h += '選手が選ばれていません。<br><span class="sub">下の「選手を選ぶ」で選ぶと、カルテとストレングスに引き継がれます。</span>';
@@ -138,33 +178,140 @@ function render(){
   document.getElementById('today').innerHTML = h;
 
   document.getElementById('selName').textContent =
-    cur ? cur.name + '（' + gradeLabel(cur.grade) + '）' : '未選択';
+    (cur && cur.name) ? cur.name + (gradeLabel(cur.grade) ? '（' + gradeLabel(cur.grade) + '）' : '') : '未選択';
 
-  var q = cur ? '?athlete=' + encodeURIComponent(cur.name) : '';
-  document.getElementById('btnKarte').href = 'karte.html' + q;
+  /* リンク: IDがあれば athleteId。レース分析は受け取り未実装のため名前も付ける。
+     IDが引けていない旧選択は、従来どおり名前で渡す。 */
+  var qId = (cur && cur.id) ? '?athleteId=' + encodeURIComponent(cur.id) : '';
+  var qName = (cur && cur.name) ? '?athlete=' + encodeURIComponent(cur.name) : '';
+  var qApp = qId || qName;
+  var qRace = qId ? qId + '&athlete=' + encodeURIComponent(cur.name) : qName;
+  document.getElementById('btnKarte').href = 'karte.html' + qApp;
   document.getElementById('karteSub').textContent =
-    cur ? cur.name + 'さんのカルテ' : '選手カルテ';
-  document.getElementById('btnRace').href = 'index.html' + q;
+    (cur && cur.name) ? cur.name + 'さんのカルテ' : '選手カルテ';
+  document.getElementById('btnRace').href = 'index.html' + qRace;
   document.querySelectorAll('#grid a.btn').forEach(function(a){
     var app = a.dataset.app;
-    if(app === 'ストレングス') a.href = 'strength.html' + q;
-    if(app === 'メニュー') a.href = 'swim_menu_studio.html' + q;
+    if(app === 'ストレングス') a.href = 'strength.html' + qApp;
+    if(app === 'メニュー') a.href = 'swim_menu_studio.html' + qApp;
   });
 }
 
+/* ---------- データの控え ---------- */
+function fmtDateTime(iso){
+  var d = new Date(iso);
+  if(isNaN(d.getTime())) return String(iso);
+  function p(n){ return (n < 10 ? '0' : '') + n; }
+  return d.getFullYear() + '年' + (d.getMonth()+1) + '月' + d.getDate() + '日 ' +
+    p(d.getHours()) + ':' + p(d.getMinutes());
+}
+function fmtBytes(bytes){
+  if(bytes >= 1024 * 1024) return (bytes / (1024 * 1024)).toFixed(1) + 'MB';
+  if(bytes >= 1024) return Math.round(bytes / 1024) + 'KB';
+  return bytes + 'バイト';
+}
+function reloadGuide(){
+  if(window.confirm('控えを読み戻しました。再読み込みして反映しますか？')){
+    try{ location.reload(); }catch(e){}
+  }
+}
+function renderBackup(){
+  SwimIQ.listBackups().then(function(list){
+    var info = document.getElementById('backupInfo');
+    if(list.length){
+      info.textContent = '自動の控え：最後は ' + fmtDateTime(list[0].at) +
+        '（' + list.length + '世代分をこの端末に保存）';
+    }else{
+      info.textContent = '自動の控えはまだありません。';
+    }
+    var h = '';
+    list.forEach(function(b){
+      h += '<div class="genRow"><span><span class="when">' + esc(fmtDateTime(b.at)) +
+        '</span> <span class="size">' + esc(fmtBytes(b.bytes)) + '</span></span>' +
+        '<button type="button" data-restore="' + esc(b.at) + '">この控えに戻す</button></div>';
+    });
+    document.getElementById('genList').innerHTML = h;
+    document.querySelectorAll('[data-restore]').forEach(function(btn){
+      btn.addEventListener('click', function(){
+        var at = btn.getAttribute('data-restore');
+        if(!window.confirm(fmtDateTime(at) + ' の控えに戻しますか？\n今のデータも控えとして残してから戻します。')) return;
+        SwimIQ.getBackup(at).then(function(snapshot){
+          if(!snapshot){ window.alert('控えを読み込めませんでした。'); return null; }
+          return SwimIQ.restoreSnapshot(snapshot);
+        }).then(function(done){
+          if(done){ renderBackup(); reloadGuide(); }
+        }).catch(function(e){
+          window.alert('読み戻せませんでした：' + (e && e.message ? e.message : e));
+        });
+      });
+    });
+  });
+
+  var unmatched = SwimIQ.getUnmatched();
+  var apps = Object.keys(unmatched).filter(function(app){
+    return Array.isArray(unmatched[app]) && unmatched[app].length;
+  });
+  var uh = '';
+  if(apps.length){
+    uh += '<div>名簿で見つからなかった名前（要確認）</div>';
+    apps.forEach(function(app){
+      uh += '<div><span class="app">' + esc(app) + '</span>：' +
+        unmatched[app].map(esc).join('、') + '</div>';
+    });
+  }
+  document.getElementById('unmatched').innerHTML = uh;
+}
+
+document.getElementById('exportBtn').addEventListener('click', function(){
+  var name = SwimIQ.exportFile();
+  if(!name) window.alert('書き出せませんでした。');
+});
+document.getElementById('importFile').addEventListener('change', function(ev){
+  var file = ev.target.files && ev.target.files[0];
+  ev.target.value = '';
+  if(!file) return;
+  var read = (typeof file.text === 'function')
+    ? file.text()
+    : new Promise(function(resolve, reject){
+        var r = new FileReader();
+        r.onload = function(){ resolve(r.result); };
+        r.onerror = reject;
+        r.readAsText(file);
+      });
+  read.then(function(text){
+    var snapshot;
+    try{ snapshot = JSON.parse(text); }
+    catch(e){ window.alert('読み戻せませんでした：ファイルの形式が違います'); return null; }
+    if(!snapshot || snapshot.format !== 'swimiq-backup' || !snapshot.localStorage){
+      window.alert('読み戻せませんでした：控えファイルの形式が違います');
+      return null;
+    }
+    var count = Object.keys(snapshot.localStorage).length;
+    var when = snapshot.exportedAt ? fmtDateTime(snapshot.exportedAt) : '日時不明';
+    if(!window.confirm(when + ' に書き出した控え（' + count + '項目）を読み戻しますか？\n今のデータも控えとして残してから戻します。')){
+      return null;
+    }
+    return SwimIQ.restoreSnapshot(snapshot);
+  }).then(function(done){
+    if(done){ renderBackup(); reloadGuide(); }
+  }).catch(function(e){
+    window.alert('読み戻せませんでした：' + (e && e.message ? e.message : e));
+  });
+});
+
+/* ---------- 選手選択 ---------- */
 selEl.addEventListener('change', function(){
-  var v = selEl.value;
-  if(!v){ setSel(null); }
+  var id = selEl.value;
+  if(!id){ SwimIQ.setSelection(null); }
   else{
-    var i = v.indexOf('|');
-    var g = v.slice(0, i);
-    setSel({ grade: /^\d+$/.test(g) ? Number(g) : g, name: v.slice(i+1) });
+    var athlete = SwimIQ.byId(id);
+    if(athlete) SwimIQ.setSelection(athlete);
   }
   render();
 });
 qEl.addEventListener('input', function(){ buildOptions(qEl.value.trim()); });
 document.getElementById('clear').addEventListener('click', function(){
-  setSel(null); qEl.value = ''; buildOptions(''); render();
+  SwimIQ.setSelection(null); qEl.value = ''; buildOptions(''); render();
 });
 document.querySelectorAll('#grid a.btn').forEach(function(a){
   a.addEventListener('click', function(){
@@ -172,8 +319,17 @@ document.querySelectorAll('#grid a.btn').forEach(function(a){
   });
 });
 
+/* ---------- 起動 ---------- */
 buildOptions('');
 render();
+renderBackup();
+SwimIQ.loadRoster().then(function(athletes){
+  roster = athletes;
+  document.getElementById('rosterNote').hidden = athletes.length > 0;
+  buildOptions(qEl.value.trim());
+  render();
+});
+SwimIQ.autoBackup().then(function(){ renderBackup(); });
 </script>
 </body>
 </html>
